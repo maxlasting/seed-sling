@@ -1,0 +1,562 @@
+.gameShell {
+  color-scheme: dark;
+  color: #eef2df;
+  background: #172722;
+  isolation: isolate;
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  --pad-start: max(clamp(8px, 2vw, 30px), env(safe-area-inset-left));
+  --pad-end: max(clamp(8px, 2vw, 30px), env(safe-area-inset-right));
+  --pad-top: max(10px, env(safe-area-inset-top));
+  --pad-bottom: max(8px, env(safe-area-inset-bottom));
+  --top-bar: 59px;
+}
+.gameShell :where(button) { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.gameShell :where(button):focus-visible, .board:focus-visible { outline: 2px solid #ffe098; outline-offset: 3px; }
+.gameShell, .gameShell * { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.gameShell :where(button):disabled { cursor: default; }
+.gameShell :where(h1, h2, h3, p) { margin: 0; }
+
+.masthead, .brand, .toolbar, .mission, .missionTitle, .stats, .stat, .loadout,
+.ammoList, .bottomControls, .footer, .resultActions, .dialogHeader {
+  display: flex;
+  align-items: center;
+}
+.masthead, .mission, .loadout, .footer, .dialogHeader { justify-content: space-between; }
+.masthead, .mission, .bottomControls, .footer {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
+.masthead button, .mission button, .loadout button, .footer button { pointer-events: auto; }
+.masthead {
+  inset: var(--pad-top) var(--pad-end) auto var(--pad-start);
+  gap: 8px;
+}
+.brand { gap: 9px; text-shadow: 0 1px 5px #132721; }
+.brand img { width: 49px; height: 49px; display: block; }
+.brand h1 { color: #fff8e5; }
+.brand h1 { font-size: clamp(20px, 3.2vw, 30px); line-height: 1.12; letter-spacing: .04em; font-weight: 850; }
+.brand p { color: #e4ba67; font-size: 12px; font-weight: 800; letter-spacing: .25em; margin-top: 6px; }
+.toolbar, .stats { gap: 10px; }
+.gameShell[data-focused="true"] { position: fixed; inset: 0; z-index: 10; }
+.gameShell[data-focused="true"] .masthead { justify-content: flex-end; }
+.gameShell[data-focused="true"] :is(.brand, .footer > span) { display: none; }
+.iconButton, .mapButton, .primary, .secondary, .boostButton {
+  border: 1px solid #a4bb9940;
+  border-radius: 10px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: #30423a;
+  font-size: 14px;
+  font-weight: 740;
+  padding: 0 15px;
+}
+.iconButton { width: 44px; padding: 0; flex-shrink: 0; }
+.mapButton, .primary { color: #2b281c; background: #f4cc75; border-color: #f4cc75; box-shadow: inset 0 -3px 0 #ac763747; }
+.gameShell :where(button:not(:disabled):hover) { filter: brightness(1.13); }
+.mission {
+  inset: calc(var(--pad-top) + var(--top-bar)) var(--pad-end) auto var(--pad-start);
+  gap: 8px;
+}
+.missionTitle, .stats, .loadout, .footer {
+  background: #172722ed;
+  border: 1px solid #a8c09e55;
+  border-radius: 12px;
+  padding: 4px;
+}
+.missionTitle { padding-inline-end: 12px; }
+.missionTitle { gap: 12px; }
+.levelNumber {
+  display: grid;
+  place-items: center;
+  min-width: 48px;
+  height: 46px;
+  border: 0;
+  border-radius: 10px;
+  background: #394238;
+  color: var(--chapter);
+  font-weight: 840;
+  font-size: 23px;
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+}
+.missionTitle p { color: var(--chapter); font-size: 13px; margin-bottom: 3px; font-weight: 650; }
+.missionTitle h2 { font-size: clamp(15px, 2.6vw, 21px); line-height: 1.16; }
+.stat {
+  gap: 6px;
+  border: 1px solid #b6d1a322;
+  background: #273831;
+  padding: 6px 10px;
+  min-height: 38px;
+  border-radius: 9px;
+  color: #bdd0bd;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.stat svg { color: #b3d3ab; width: 16px; height: 16px; }
+.stat strong { color: #fbf6e7; min-width: 1ch; font-variant-numeric: tabular-nums; }
+
+.stage { position: absolute; inset: 0; overflow: hidden; }
+.board { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: crosshair; }
+.board:focus-visible { outline-offset: -3px; }
+.touchBoostHint { display: none; }
+@media (pointer: coarse) {
+  .touchBoostHint {
+    display: block;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: #172722e6;
+    color: #baf6f1;
+    font-size: 14px;
+    pointer-events: none;
+  }
+}
+.aimLabel {
+  position: absolute;
+  top: var(--sling-y, 50%);
+  left: var(--sling-x, 12%);
+  transform: translate(-50%, calc(-100% - 20px));
+  padding: 6px 10px;
+  width: max-content;
+  max-width: min(220px, 62%);
+  text-align: center;
+  color: #fbf7e7;
+  background: #203831ed;
+  border: 1px solid #fff8d151;
+  border-radius: 7px;
+  box-shadow: 0 3px 10px #243d3844;
+  font-size: clamp(11px, 1.4vw, 15px);
+  font-weight: 720;
+  pointer-events: none;
+}
+.aimLabel::after {
+  content: "";
+  position: absolute;
+  left: 45%;
+  top: 100%;
+  border: 6px solid transparent;
+  border-top-color: #203831ed;
+}
+.bottomControls {
+  inset: auto auto var(--pad-bottom) var(--pad-start);
+  gap: 8px;
+}
+.loadout {
+  min-height: 47px;
+  padding: 4px 9px;
+  gap: 10px;
+}
+.loadout:has(.boostButton) { pointer-events: auto; }
+.ammoList { gap: 7px; }
+.ammoChip {
+  --seed: #f5bd59;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 35px;
+  height: 35px;
+  border: 1px solid #a8c09e36;
+  border-radius: 9px;
+  background: #273930;
+}
+.ammoChip.wing { --seed: #73dbd5; }
+.ammoChip.stone { --seed: #b2a0e8; }
+.ammoChip.burst { --seed: #ff9b6d; }
+.ammoChip.loaded { border-color: var(--seed); box-shadow: inset 0 0 0 1px var(--seed); }
+.ammoChip.used { opacity: .3; }
+.ammoChip i {
+  width: 14px;
+  height: 13px;
+  border-radius: 46% 53% 50% 52%;
+  background: var(--seed);
+  box-shadow: inset -2px -2px #372e3955;
+  position: relative;
+  margin-top: 4px;
+}
+.ammoChip i::before {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: 6px;
+  width: 7px;
+  height: 5px;
+  border-radius: 90% 0 80% 0;
+  background: var(--seed);
+}
+.ammoChip i::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 4px;
+  background: #393132;
+  border-radius: 50%;
+  width: 2px;
+  height: 3px;
+}
+.ammoCount, .ammoCaption, .footer { color: #c0ccbb; font-size: 14px; white-space: nowrap; }
+.ammoCount { margin-left: 3px; font-variant-numeric: tabular-nums; }
+.boostButton { background: #8ce1d7; color: #173532; }
+.footer {
+  inset: auto var(--pad-end) var(--pad-bottom) auto;
+  gap: 12px;
+  padding: 0 9px;
+}
+.footer b { color: #f5cb72; }
+.helpButton {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  color: inherit;
+  border: 0;
+  background: transparent;
+}
+.helpButton svg { width: 16px; height: 16px; }
+.resultLayer {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 0;
+  background: #13262399;
+}
+.result {
+  text-align: center;
+  border-radius: 18px;
+  border: 1px solid #74947b;
+  background: #1a2f27f7;
+  box-shadow: 0 12px 50px #13201770;
+  padding: clamp(12px, 3vw, 28px);
+}
+.result h3 { font-size: clamp(20px, 3vw, 30px); }
+.result p { color: #d3ddcb; font-size: 15px; margin-top: 4px; }
+.result .resultNote { color: #ffd589; }
+.resultStars { color: #ffcf6d; font-size: clamp(19px, 4vw, 34px); letter-spacing: 4px; line-height: 1; margin-bottom: 7px; }
+.resultStars span { color: #687e70; }
+.resultActions { justify-content: center; gap: 8px; margin-top: 12px; }
+.dialog {
+  width: min(540px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  color: #eef2df;
+  background: #20342e;
+  border: 1px solid #6b8c78;
+  border-radius: 18px;
+  box-shadow: 0 18px 100px #101716c9;
+}
+.dialog::backdrop { background: #0a1716b8; }
+.dialogContent { padding: clamp(12px, 4vw, 25px); }
+.entry {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+  padding: clamp(20px, 5vw, 36px);
+}
+.entry h2 { font-size: clamp(25px, 5vw, 34px); }
+.entry p { color: #c0ccbb; }
+.entry > .primary { justify-self: center; margin-top: 10px; }
+.dialogHeader { gap: 10px; margin-bottom: 14px; }
+.dialogHeader h2 { font-size: 24px; }
+.chapters, .levelGrid { display: grid; gap: 8px; }
+.chapters { grid-template-columns: repeat(3, 1fr); margin-bottom: 10px; }
+.chapters button, .levelGrid button {
+  min-height: 44px;
+  border: 1px solid #a1c3a83a;
+  border-radius: 9px;
+  background: #2a4239;
+  font-size: 14px;
+}
+.chapters button[aria-pressed="true"] { color: #2b281c; background: #f4cc75; border-color: #f4cc75; font-weight: 800; }
+.chapters button:disabled { color: #aabbb2; background: #263c34; }
+.chapters button svg { width: 13px; height: 13px; vertical-align: -2px; }
+.chapters button[data-upcoming] { position: relative; padding-bottom: 7px; border-color: #d8b16b88; }
+.chapters button[data-upcoming] svg { color: #f4cc75; }
+.unlockProgress {
+  position: absolute;
+  inset: auto 7px 4px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #d8b16b44;
+}
+.unlockProgress span { display: block; height: 100%; background: #f4cc75; }
+.chapterDetails { display: flex; justify-content: space-between; gap: 8px; color: #c0ccbb; font-size: 13px; }
+.dialogContent .chapterDetails { margin-bottom: 10px; }
+.chapterDetails span { flex-shrink: 0; }
+.levelGrid { grid-template-columns: repeat(5, 1fr); }
+.levelGrid button { display: grid; align-content: center; justify-items: center; height: 54px; gap: 2px; padding: 2px; }
+.levelGrid strong { font-size: 17px; }
+.levelGrid span { color: #ffcf6d; font-size: 13px; line-height: 1; }
+.levelGrid svg { width: 13px; height: 13px; }
+.levelGrid button:disabled { color: #a4b3a5; background: #253731; }
+.levelGrid button[aria-current] { border-color: #f4cc75; }
+.instructions { color: #e3ebdd; line-height: 1.6; }
+.instructions p + p { margin-top: 10px; }
+.instructions dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 10px; }
+.instructions dt { color: #f7ce7b; font-weight: 750; }
+.instructions dd { margin: 0; }
+
+
+@media (max-width: 610px) {
+  .gameShell { --top-bar: 51px; }
+  .brand { gap: 6px; }
+  .brand img { width: 40px; height: 40px; }
+  .brand h1 { font-size: 17px; letter-spacing: 0; }
+  .brand p { font-size: 9px; margin-top: 3px; }
+  .toolbar, .stats { gap: 4px; }
+  .mapButton { padding: 0 7px; gap: 4px; white-space: nowrap; }
+  .mapButton svg { width: 16px; }
+  .missionTitle { gap: 6px; padding-inline-end: 6px; }
+  .missionTitle p { font-size: 12px; }
+  .levelNumber { height: 38px; min-width: 33px; font-size: 18px; }
+  .stat { padding: 3px 6px; gap: 3px; min-height: 34px; font-size: 12px; }
+  .stat svg { display: none; }
+  .ammoChip { width: 27px; height: 29px; }
+  .ammoList { gap: 4px; }
+  .ammoCaption, .footer > span { display: none; }
+  .footer { padding-inline: 6px; }
+  .helpButton { font-size: 0; min-width: 38px; justify-content: center; }
+  .helpButton svg { width: 21px; height: 21px; }
+  .boostButton { padding: 0 8px; }
+  .aimLabel { padding: 4px 7px; }
+}
+@media (max-height: 490px) and (orientation: landscape) {
+  .gameShell { --top-bar: 48px; --pad-top: max(4px, env(safe-area-inset-top)); }
+  .brand img { width: 41px; height: 41px; }
+  .brand h1 { font-size: 18px; }
+  .brand p { font-size: 10px; margin-top: 3px; }
+  .mission { inset-inline-end: auto; }
+  .missionTitle p { font-size: 11px; }
+  .missionTitle h2 { font-size: 15px; }
+  .levelNumber { height: 34px; min-width: 34px; font-size: 18px; }
+  .ammoChip { width: 28px; height: 28px; }
+}
+
+@media (max-width: 460px) {
+  .gameShell:has(.boostButton) .footer { bottom: calc(var(--pad-bottom) + 59px); }
+}
+
+@media (max-width: 360px) {
+  .mapButton { width: 44px; }
+  .mapButton span, .boostButton span { display: none; }
+  .bottomControls { gap: 6px; }
+  .loadout { gap: 6px; padding-inline: 5px; }
+  .ammoChip { width: 22px; }
+  .ammoList { gap: 3px; }
+  .boostButton { width: 44px; }
+}
+
+.appShell {
+  --safe-right: env(safe-area-inset-right, 0px);
+  --toolbar-space: 152px;
+  --pad-start: max(12px, calc(env(safe-area-inset-left) + 4px));
+  --pad-end: max(12px, calc(var(--safe-right) + 4px));
+  --pad-top: max(8px, env(safe-area-inset-top));
+}
+.appShell .masthead { inset-inline-start: auto; }
+.appShell .toolbar { gap: 6px; }
+.appShell .toolbar .iconButton { background: #172722ed; }
+.appShell .mission {
+  inset: var(--pad-top) auto auto var(--pad-start);
+  max-width: calc(100% - var(--pad-start) - var(--pad-end) - var(--toolbar-space));
+  min-height: 44px;
+  padding: 4px;
+  gap: 0;
+  justify-content: flex-start;
+  background: #172722ed;
+  border: 1px solid #a8c09e55;
+  border-radius: 10px;
+}
+.appShell :is(.missionTitle, .stats, .stat) { background: none; border: 0; }
+.appShell .missionTitle { min-width: 0; gap: 7px; padding: 0 9px 0 0; }
+.appShell .levelNumber { min-width: 32px; height: 34px; border-radius: 6px; font-size: 16px; }
+.appShell .missionTitle h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.appShell .stats { gap: 9px; padding: 0 5px 0 9px; border-inline-start: 1px solid #a8c09e55; border-radius: 0; }
+.appShell .stat { gap: 4px; min-height: 0; padding: 0; font-size: 12px; }
+.appShell .stat svg { display: none; }
+.appShell .bottomControls { inset-block-end: max(5px, calc(var(--pad-bottom) - 5px)); }
+.appShell .loadout { min-height: 0; gap: 8px; padding: 0; border: 0; background: none; pointer-events: none; }
+.appShell .loadout button:disabled { pointer-events: none; }
+.appShell .ammoList { gap: 1px; }
+.appShell .ammoChip {
+  position: relative;
+  isolation: isolate;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  box-shadow: none;
+}
+.appShell .ammoChip::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 4px;
+  border: 1px solid #a8c09e66;
+  border-radius: 50%;
+  background: #172722dc;
+}
+.appShell .ammoChip.loaded::before { border-color: var(--seed); background: #2c3c2f; }
+.appShell .ammoChip i { transform: scale(1.15); }
+.appShell .aimLabel { transform: translate(-50%, calc(-100% - 36px)); }
+.comboCallout {
+  position: absolute;
+  inset: calc(var(--pad-top) + 62px) 0 auto;
+  text-align: center;
+  color: #ffe292;
+  font-size: clamp(20px, 3.3vw, 28px);
+  font-weight: 850;
+  text-shadow: 0 2px 5px #2c3027, 0 0 12px #483221;
+  pointer-events: none;
+  animation: combo-pop 1.9s both;
+}
+.comboCallout strong { color: #fff6d4; }
+@keyframes combo-pop {
+  0% { opacity: 0; transform: scale(.78); }
+  15% { opacity: 1; transform: scale(1.12); }
+  26%, 75% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: translateY(-12px); }
+}
+@media (prefers-reduced-motion: reduce) { .comboCallout { animation: none; } }
+.flightHint {
+  position: absolute;
+  inset: calc(var(--pad-top) + 54px) var(--pad-end) auto var(--pad-start);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+  color: #eefff9;
+  font-size: clamp(16px, 3vw, 22px);
+  font-weight: 850;
+  text-shadow: 0 1px 2px #172722, 0 2px 7px #172722, 0 -1px 3px #172722ad;
+}
+.flightHint svg { color: #baf6f1; filter: drop-shadow(0 1px 2px #173532); }
+.appShell .dialog {
+  max-width: calc(100% - var(--pad-start) - var(--pad-end));
+  max-height: calc(100dvh - var(--pad-top) - var(--pad-bottom) - 8px);
+}
+.settingsDialog { width: min(340px, calc(100% - 24px)); }
+.settingsDialog .dialogContent { padding: 16px; }
+.settingsDialog .dialogHeader { margin-bottom: 8px; }
+.settingsList { border-top: 1px solid #a8c09e42; }
+.settingsRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.settingsRow + .settingsRow { border-top: 1px solid #a8c09e30; }
+.settingsRow > svg { color: #b3d3ab; }
+.soundSwitch {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  margin-inline-start: auto;
+  border-radius: 11px;
+  background: #465952;
+}
+.soundSwitch::before {
+  content: "";
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: 16px;
+  border-radius: 50%;
+  background: #e6ebda;
+}
+.settingsRow[aria-checked="true"] .soundSwitch { background: #f4cc75; }
+.settingsRow[aria-checked="true"] .soundSwitch::before { transform: translateX(16px); background: #30423a; }
+.mapStars { margin-inline-start: auto; color: #c0ccbb; white-space: nowrap; font-size: 14px; }
+.mapStars b { color: #f5cb72; }
+
+.rotateNotice {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-content: center;
+  gap: 8px;
+  padding: var(--pad-top) var(--pad-end) var(--pad-bottom) var(--pad-start);
+  background: #172722e8;
+  text-align: center;
+}
+.rotateNotice p { color: #c0ccbb; }
+
+@media (min-width: 1000px) and (min-height: 620px) {
+  .appShell {
+    --pad-start: max(24px, calc(env(safe-area-inset-left) + 12px));
+    --pad-end: max(24px, calc(var(--safe-right) + 12px));
+    --pad-top: max(18px, calc(env(safe-area-inset-top) + 8px));
+    --toolbar-space: 186px;
+    --stage-vertical-position: .78;
+  }
+  .appShell .toolbar { gap: 8px; }
+  .appShell .toolbar .iconButton { width: 54px; min-height: 54px; border-radius: 13px; }
+  .appShell .toolbar svg { width: 22px; height: 22px; }
+  .appShell .mission { min-height: 54px; padding: 5px; border-radius: 13px; }
+  .appShell .missionTitle { gap: 10px; padding-inline-end: 12px; }
+  .appShell .levelNumber { min-width: 40px; height: 42px; font-size: 20px; border-radius: 8px; }
+  .appShell .missionTitle h2 { font-size: 17px; }
+  .appShell .stats { gap: 12px; padding-inline: 12px 7px; }
+  .appShell .stat { font-size: 14px; }
+  .appShell .bottomControls { inset-block-end: max(14px, calc(env(safe-area-inset-bottom) + 6px)); }
+  .appShell .ammoList { gap: 4px; }
+  .appShell .ammoChip { width: 54px; height: 54px; }
+  .appShell .ammoChip i { transform: scale(1.3); }
+  .appShell .aimLabel { transform: translate(-50%, calc(-100% - 56px)); }
+  .appShell .flightHint { inset-block-start: calc(var(--pad-top) + 67px); }
+  .appShell .comboCallout { inset-block-start: calc(var(--pad-top) + 75px); }
+  .appShell .dialog { width: min(650px, calc(100% - 48px)); }
+  .appShell .settingsDialog { width: min(380px, calc(100% - 48px)); }
+  .appShell .levelGrid button { height: 58px; }
+}
+
+.languageSetting {
+  display: grid;
+  gap: 8px;
+  padding: 12px 4px;
+  border-block: 1px solid #a8c09e30;
+}
+.languageOptions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #a8c09e42;
+  border-radius: 10px;
+  background: #172722;
+}
+.languageOptions button {
+  min-height: 44px;
+  padding: 5px 4px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: #30423a;
+  font-size: 13px;
+  font-weight: 650;
+}
+.languageOptions button[aria-pressed="true"] {
+  color: #2b281c;
+  background: #f4cc75;
+  border-color: #f4cc75;
+  box-shadow: inset 0 -3px 0 #ac763747;
+}

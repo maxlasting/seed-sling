@@ -1,0 +1,10 @@
+:root {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+
+html:has(main[data-focused="true"]) {
+  overscroll-behavior: none;
+}
