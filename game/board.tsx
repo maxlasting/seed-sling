@@ -84,11 +84,10 @@ export function Board({ ref, level, audio, onRound, boostSignal, paused, standal
     let lastVerticalPosition = .62;
     function paintScenery() {
       if (!ready) return;
-      const { x, y, scale } = view.current;
+      const { y, scale } = view.current;
       drawScenery(sceneryInk, {
         chapter: level.chapter, width: lastWidth, height: lastHeight, image,
         ground: y + GROUND * scale,
-        sun: level.targets.length === 1 ? x + level.targets[0].x * scale : null,
       });
     }
 

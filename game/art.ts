@@ -45,9 +45,9 @@ function random(seed: number) {
 }
 
 export function drawScenery(ctx: Ink, layout: {
-  chapter: number; width: number; height: number; ground: number; sun: number | null; image: HTMLImageElement;
+  chapter: number; width: number; height: number; ground: number; image: HTMLImageElement;
 }) {
-  const { chapter, width, height, ground, sun, image } = layout;
+  const { chapter, width, height, ground, image } = layout;
   const theme = chapters[chapter];
   const sky = ctx.createLinearGradient(0, 0, 0, ground);
   sky.addColorStop(0, theme.sky);
@@ -60,21 +60,6 @@ export function drawScenery(ctx: Ink, layout: {
     const panoramaWidth = image.naturalWidth * scale;
     const panoramaHeight = image.naturalHeight * scale;
     ctx.drawImage(image, (width - panoramaWidth) / 2, ground - panoramaHeight, panoramaWidth, panoramaHeight);
-  }
-
-  if (sun !== null) {
-    const y = ground * .24;
-    const radius = Math.min(width * .1, ground * .23);
-    const glow = ctx.createRadialGradient(sun, y, 0, sun, y, radius);
-    glow.addColorStop(0, '#ffdf9e65');
-    glow.addColorStop(.3, '#ffcc7550');
-    glow.addColorStop(1, '#ffbc5b00');
-    ellipse(ctx, sun, y, radius, radius, glow);
-    const light = ctx.createRadialGradient(sun, y, 0, sun, y, radius * .2);
-    light.addColorStop(0, '#fff7d9');
-    light.addColorStop(.78, '#ffe9b7e5');
-    light.addColorStop(1, '#ffe1a069');
-    ellipse(ctx, sun, y, radius * .2, radius * .2, light);
   }
 
   const shade = ctx.createLinearGradient(0, 0, 0, ground);
