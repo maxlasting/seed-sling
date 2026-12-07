@@ -1,8 +1,9 @@
 import { useEffect, useImperativeHandle, useRef, type PointerEvent, type Ref } from 'react';
-import { drawSky, drawTerrain, drawWorld } from './art';
+import { drawMotes, drawScenery, drawWorld } from './art';
+import { chapterLandscape } from './scenery';
 import styles from './seed-sling.module.css';
 import type { GameAudio } from './audio';
-import { HEIGHT, SLING, SUN_X, WIDTH, type Ammo, type Level } from './levels';
+import { GROUND, HEIGHT, SLING, WIDTH, type Ammo, type Level } from './levels';
 import { GameWorld, clampPull, type Point, type Round } from './physics';
 
 const STEP = 1000 / 60;
@@ -22,6 +23,7 @@ export function Board({ ref, level, audio, onRound, boostSignal, paused, standal
   label: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const scenery = useRef<HTMLCanvasElement>(null);
   const world = useRef<GameWorld | null>(null);
   const pull = useRef<Point | null>(null);
   const view = useRef({ x: 0, y: 0, scale: 1 });
@@ -56,8 +58,10 @@ export function Board({ ref, level, audio, onRound, boostSignal, paused, standal
 
   useEffect(() => {
     const element = canvas.current!;
-    const context = element.getContext('2d', { alpha: false });
-    if (!context) return;
+    const background = scenery.current!;
+    const context = element.getContext('2d');
+    const sceneryContext = background.getContext('2d', { alpha: false });
+    if (!context || !sceneryContext) return;
     const ctx = context;
     const game = new GameWorld(level, onRound, audio.play);
     world.current = game;
@@ -68,12 +72,9 @@ export function Board({ ref, level, audio, onRound, boostSignal, paused, standal
       ...level.blocks.map(block => block.x + block.w / 2),
       ...level.targets.map(target => target.x + target.radius),
     );
-    const backdrop = document.createElement('canvas');
+    const image = chapterLandscape(level.chapter);
+    const sceneryInk = sceneryContext;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let cached = false;
-    let extraSky = 0;
-    let extraGround = 0;
-    let skySunX = SUN_X;
     let ready = false;
     let needsPaint = true;
     let lastWidth = 0;
@@ -81,6 +82,16 @@ export function Board({ ref, level, audio, onRound, boostSignal, paused, standal
     let lastRatio = 0;
     let lastRightInset = 0;
     let lastVerticalPosition = .62;
+    function paintScenery() {
+      if (!ready) return;
+      const { x, y, scale } = view.current;
+      drawScenery(sceneryInk, {
+        chapter: level.chapter, width: lastWidth, height: lastHeight, image,
+        ground: y + GROUND * scale,
+        sun: level.targets.length === 1 ? x + level.targets[0].x * scale : null,
+      });
+    }
+
     function resize() {
       const { width, height } = element.getBoundingClientRect();
       if (width < 1 || height < 1) return;
@@ -119,24 +130,15 @@ export function Board({ ref, level, audio, onRound, boostSignal, paused, standal
       element.parentElement?.style.setProperty('--sling-x', `${x + SLING.x * scale}px`);
       element.parentElement?.style.setProperty('--sling-y', `${y + SLING.y * scale}px`);
 
-      extraSky = y / scale;
-      extraGround = (height - y) / scale - HEIGHT;
-      if (level.targets.length === 1) skySunX = (x + level.targets[0].x * scale) / width * WIDTH;
-      const sceneryRatio = scale * Math.min(1, ratio);
-      backdrop.width = Math.max(1, Math.round(WIDTH * sceneryRatio));
-      backdrop.height = Math.max(1, Math.round(height * Math.min(1, ratio)));
-      const backdropContext = backdrop.getContext('2d');
-      cached = backdropContext !== null;
-      if (backdropContext) {
-        backdropContext.setTransform(sceneryRatio, 0, 0, sceneryRatio, 0, extraSky * sceneryRatio);
-        if (!standalone) drawSky(backdropContext, level.chapter, extraSky, extraGround, 0, skySunX);
-        drawTerrain(backdropContext, level.chapter, extraGround);
-      }
+      background.width = Math.max(1, Math.round(width));
+      background.height = Math.max(1, Math.round(height));
       ctx.setTransform(scale * ratio, 0, 0, scale * ratio, x * ratio, y * ratio);
       ready = true;
+      paintScenery();
       needsPaint = true;
     }
     resize();
+    image.addEventListener('load', paintScenery);
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(element);
 
@@ -169,17 +171,12 @@ export function Board({ ref, level, audio, onRound, boostSignal, paused, standal
       if (ready && (needsPaint || (!pause.current && active) || transition || skyFrame !== previousSkyFrame ||
         previousPull !== pull.current || previousAmmo !== game.round.selected)) {
         ctx.save();
-        if (standalone || !cached) {
-          const { x, scale } = view.current;
-          const sceneryStretch = lastWidth / (WIDTH * scale);
-          ctx.translate(-x / scale, 0);
-          ctx.scale(sceneryStretch, 1);
-          drawSky(ctx, level.chapter, extraSky, extraGround, skyFrame * SKY_STEP / 1000, skySunX, standalone ? 1 / sceneryStretch : 1);
-          if (!cached) drawTerrain(ctx, level.chapter, extraGround);
-        }
-        if (cached) {
-          ctx.setTransform(1, 0, 0, 1, 0, 0);
-          ctx.drawImage(backdrop, 0, 0, element.width, element.height);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, element.width, element.height);
+        if (standalone && !reducedMotion.matches) {
+          ctx.scale(lastRatio, lastRatio);
+          const { y, scale } = view.current;
+          drawMotes(ctx, skyFrame * SKY_STEP / 1000, lastWidth, lastHeight, y + GROUND * scale);
         }
         ctx.restore();
         ctx.save();
@@ -205,7 +202,8 @@ export function Board({ ref, level, audio, onRound, boostSignal, paused, standal
     return () => {
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
-      backdrop.width = backdrop.height = 1;
+      image.removeEventListener('load', paintScenery);
+      background.width = background.height = 1;
       element.width = element.height = 1;
       game.dispose();
       world.current = null;
@@ -257,37 +255,40 @@ export function Board({ ref, level, audio, onRound, boostSignal, paused, standal
     if (launch && point) world.current?.launch(pullPosition(event));
   }
 
-  return <canvas
-    ref={canvas}
-    className={styles.board}
-    tabIndex={0}
-    aria-label={label}
-    onPointerDown={start}
-    onPointerMove={event => {
-      if (pointer.current === event.pointerId) pull.current = pullPosition(event);
-    }}
-    onPointerUp={event => release(event, true)}
-    onPointerCancel={event => release(event, false)}
-    onLostPointerCapture={event => release(event, false)}
-    onKeyDown={event => {
-      const game = world.current;
-      if (!game || pause.current || pointer.current !== null) return;
-      if (event.code === 'Space') {
-        event.preventDefault();
-        if (event.repeat) return;
-        audio.resume();
-        if (game.round.phase === 'flying') game.boost();
-        else if (game.round.phase === 'ready') {
-          game.launch(pull.current ?? { x: SLING.x - 109, y: SLING.y + 8 });
-          pull.current = null;
+  return <>
+    <canvas ref={scenery} className={styles.scenery} aria-hidden="true" />
+    <canvas
+      ref={canvas}
+      className={styles.board}
+      tabIndex={0}
+      aria-label={label}
+      onPointerDown={start}
+      onPointerMove={event => {
+        if (pointer.current === event.pointerId) pull.current = pullPosition(event);
+      }}
+      onPointerUp={event => release(event, true)}
+      onPointerCancel={event => release(event, false)}
+      onLostPointerCapture={event => release(event, false)}
+      onKeyDown={event => {
+        const game = world.current;
+        if (!game || pause.current || pointer.current !== null) return;
+        if (event.code === 'Space') {
+          event.preventDefault();
+          if (event.repeat) return;
+          audio.resume();
+          if (game.round.phase === 'flying') game.boost();
+          else if (game.round.phase === 'ready') {
+            game.launch(pull.current ?? { x: SLING.x - 109, y: SLING.y + 8 });
+            pull.current = null;
+          }
         }
-      }
-      if (event.key === 'Escape') pull.current = null;
-      const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
-      if (!direction || game.round.phase !== 'ready') return;
-      event.preventDefault();
-      const point = pull.current ?? { x: SLING.x - 82, y: SLING.y + 10 };
-      pull.current = clampPull({ x: point.x + direction[0] * 5, y: point.y + direction[1] * 5 });
-    }}
-  />;
+        if (event.key === 'Escape') pull.current = null;
+        const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+        if (!direction || game.round.phase !== 'ready') return;
+        event.preventDefault();
+        const point = pull.current ?? { x: SLING.x - 82, y: SLING.y + 10 };
+        pull.current = clampPull({ x: point.x + direction[0] * 5, y: point.y + direction[1] * 5 });
+      }}
+    />
+  </>;
 }

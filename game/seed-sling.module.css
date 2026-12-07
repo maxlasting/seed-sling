@@ -1,7 +1,7 @@
 .gameShell {
   color-scheme: dark;
-  color: #eef2df;
-  background: #172722;
+  color: #f5efde;
+  background: #101b1a;
   isolation: isolate;
   position: relative;
   width: 100%;
@@ -53,20 +53,20 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background: #30423a;
+  background: linear-gradient(145deg, #30413ceb, #172421f4);
   font-size: 14px;
   font-weight: 740;
   padding: 0 15px;
 }
 .iconButton { width: 44px; padding: 0; flex-shrink: 0; }
-.mapButton, .primary { color: #2b281c; background: #f4cc75; border-color: #f4cc75; box-shadow: inset 0 -3px 0 #ac763747; }
+.mapButton, .primary { color: #261c11; background: linear-gradient(155deg, #ffe6aa, #e9ae59); border-color: #ffe3ab; box-shadow: inset 0 1px #fff7d3a8, 0 4px 14px #0b100c55; }
 .gameShell :where(button:not(:disabled):hover) { filter: brightness(1.13); }
 .mission {
   inset: calc(var(--pad-top) + var(--top-bar)) var(--pad-end) auto var(--pad-start);
   gap: 8px;
 }
 .missionTitle, .stats, .loadout, .footer {
-  background: #172722ed;
+  background: #151f1cf0;
   border: 1px solid #a8c09e55;
   border-radius: 12px;
   padding: 4px;
@@ -80,7 +80,7 @@
   height: 46px;
   border: 0;
   border-radius: 10px;
-  background: #394238;
+  background: linear-gradient(155deg, #65523a, #342c20);
   color: var(--chapter);
   font-weight: 840;
   font-size: 23px;
@@ -105,8 +105,9 @@
 .stat strong { color: #fbf6e7; min-width: 1ch; font-variant-numeric: tabular-nums; }
 
 .stage { position: absolute; inset: 0; overflow: hidden; }
+.scenery { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .board { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: crosshair; }
-.board:focus-visible { outline-offset: -3px; }
+.board:focus-visible { outline: 1px dashed #ffe3ab75; outline-offset: -5px; }
 .touchBoostHint { display: none; }
 @media (pointer: coarse) {
   .touchBoostHint {
@@ -133,7 +134,7 @@
   max-width: min(220px, 62%);
   text-align: center;
   color: #fbf7e7;
-  background: #203831ed;
+  background: #17231feb;
   border: 1px solid #fff8d151;
   border-radius: 7px;
   box-shadow: 0 3px 10px #243d3844;
@@ -180,8 +181,8 @@
   width: 14px;
   height: 13px;
   border-radius: 46% 53% 50% 52%;
-  background: var(--seed);
-  box-shadow: inset -2px -2px #372e3955;
+  background: radial-gradient(ellipse at 32% 22%, #fff4d3, var(--seed) 49%, #573713 100%);
+  box-shadow: inset 0 1px #fff3be9c, 0 2px 6px #080f0d9c;
   position: relative;
   margin-top: 4px;
 }
@@ -230,13 +231,13 @@
   place-items: center;
   position: absolute;
   inset: 0;
-  background: #13262399;
+  background: radial-gradient(ellipse at center, #161c1980, #0e1716d9);
 }
 .result {
   text-align: center;
   border-radius: 18px;
-  border: 1px solid #74947b;
-  background: #1a2f27f7;
+  border: 1px solid #b98956a0;
+  background: linear-gradient(150deg, #33352b, #182320 72%);
   box-shadow: 0 12px 50px #13201770;
   padding: clamp(12px, 3vw, 28px);
 }
@@ -251,23 +252,66 @@
   max-height: calc(100dvh - 24px);
   padding: 0;
   color: #eef2df;
-  background: #20342e;
-  border: 1px solid #6b8c78;
+  background: linear-gradient(155deg, #263732, #192623 80%);
+  border: 1px solid #af906468;
   border-radius: 18px;
   box-shadow: 0 18px 100px #101716c9;
 }
 .dialog::backdrop { background: #0a1716b8; }
 .dialogContent { padding: clamp(12px, 4vw, 25px); }
+.entryDialog {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  inset: 0;
+  border: 0;
+  border-radius: 0;
+  background: #101e1c;
+}
 .entry {
   display: grid;
-  justify-items: center;
-  gap: 10px;
-  text-align: center;
-  padding: clamp(20px, 5vw, 36px);
+  justify-items: start;
+  align-content: center;
+  width: 100%;
+  min-height: 100%;
+  gap: clamp(8px, 2vh, 18px);
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom)) max(7.5vw, calc(env(safe-area-inset-left) + 16px));
+  background:
+    linear-gradient(90deg, #0d1718e8, #0d17188c 44%, #0d171800 70%),
+    url('./assets/expedition-cover.webp') center / cover no-repeat;
 }
-.entry h2 { font-size: clamp(25px, 5vw, 34px); }
-.entry p { color: #c0ccbb; }
-.entry > .primary { justify-self: center; margin-top: 10px; }
+.titleLockup { display: grid; gap: clamp(8px, 2vh, 16px); }
+.titleLockup img { border: 1px solid #e8c28155; border-radius: 13px; }
+.entry h2 {
+  color: #fff4d5;
+  font-family: Georgia, "Songti SC", "Times New Roman", serif;
+  font-size: clamp(38px, min(7.6vw, 13vh), 116px);
+  line-height: 1.04;
+  font-weight: 750;
+  text-shadow: 0 3px 24px #0d181b;
+}
+.entry p { color: #e7d5b3; font-size: clamp(13px, 1.6vw, 20px); }
+.entry p span { color: #c49a62; padding-inline: .3em; }
+.entry > .primary {
+  min-width: clamp(148px, 24vw, 242px);
+  min-height: clamp(48px, 10vh, 64px);
+  justify-content: space-between;
+  padding-inline: 15px;
+  margin-top: clamp(5px, 1vh, 16px);
+}
+.entryArrow { font-size: 20px; line-height: 1; }
+@media (orientation: portrait) {
+  .entry {
+    align-content: end;
+    padding-block-end: max(7vh, env(safe-area-inset-bottom));
+    background:
+      linear-gradient(0deg, #0d1718f0, #0d171860 51%, #0d171800 77%),
+      url('./assets/expedition-cover.webp') 67% center / cover no-repeat;
+  }
+}
 .dialogHeader { gap: 10px; margin-bottom: 14px; }
 .dialogHeader h2 { font-size: 24px; }
 .chapters, .levelGrid { display: grid; gap: 8px; }
@@ -279,8 +323,19 @@
   background: #2a4239;
   font-size: 14px;
 }
-.chapters button[aria-pressed="true"] { color: #2b281c; background: #f4cc75; border-color: #f4cc75; font-weight: 800; }
-.chapters button:disabled { color: #aabbb2; background: #263c34; }
+.chapters button {
+  min-height: 53px;
+  padding: 6px;
+  background: linear-gradient(0deg, #101d1bf7, #1624214d), var(--landscape) center / cover;
+  color: #fff2d4;
+  box-shadow: inset 0 1px #ffffff19;
+  text-shadow: 0 1px 4px #080d0c;
+}
+.chapters button[aria-pressed="true"] { border-color: #efc383; color: #ffe4ac; font-weight: 800; box-shadow: inset 0 0 0 1px #edbb617d; }
+.chapters button:disabled {
+  color: #d3d3bb;
+  background: linear-gradient(0deg, #101d1bf8, #162421a6), var(--landscape) center / cover;
+}
 .chapters button svg { width: 13px; height: 13px; vertical-align: -2px; }
 .chapters button[data-upcoming] { position: relative; padding-bottom: 7px; border-color: #d8b16b88; }
 .chapters button[data-upcoming] svg { color: #f4cc75; }
@@ -368,7 +423,7 @@
 }
 .appShell .masthead { inset-inline-start: auto; }
 .appShell .toolbar { gap: 6px; }
-.appShell .toolbar .iconButton { background: #172722ed; }
+.appShell .toolbar .iconButton { background: #151f1cf0; }
 .appShell .mission {
   inset: var(--pad-top) auto auto var(--pad-start);
   max-width: calc(100% - var(--pad-start) - var(--pad-end) - var(--toolbar-space));
@@ -376,7 +431,7 @@
   padding: 4px;
   gap: 0;
   justify-content: flex-start;
-  background: #172722ed;
+  background: #151f1cf0;
   border: 1px solid #a8c09e55;
   border-radius: 10px;
 }
@@ -446,7 +501,7 @@
   text-shadow: 0 1px 2px #172722, 0 2px 7px #172722, 0 -1px 3px #172722ad;
 }
 .flightHint svg { color: #baf6f1; filter: drop-shadow(0 1px 2px #173532); }
-.appShell .dialog {
+.appShell .dialog:not(.entryDialog) {
   max-width: calc(100% - var(--pad-start) - var(--pad-end));
   max-height: calc(100dvh - var(--pad-top) - var(--pad-bottom) - 8px);
 }
@@ -525,7 +580,7 @@
   .appShell .aimLabel { transform: translate(-50%, calc(-100% - 56px)); }
   .appShell .flightHint { inset-block-start: calc(var(--pad-top) + 67px); }
   .appShell .comboCallout { inset-block-start: calc(var(--pad-top) + 75px); }
-  .appShell .dialog { width: min(650px, calc(100% - 48px)); }
+  .appShell .dialog:not(.entryDialog) { width: min(650px, calc(100% - 48px)); }
   .appShell .settingsDialog { width: min(380px, calc(100% - 48px)); }
   .appShell .levelGrid button { height: 58px; }
 }

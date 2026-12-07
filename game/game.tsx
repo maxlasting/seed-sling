@@ -1,3 +1,4 @@
+import { landscapes } from './scenery';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { GameAudio } from './audio';
 import { Board, type BoardControls } from './board';
@@ -309,7 +310,7 @@ export default function SeedSling({ icon, standalone = false }: {
       <p>{t('横转设备，或拉宽窗口后继续。', 'Rotate your device or widen the window to continue.')}</p>
     </div>}
 
-    {panel && !portrait && <dialog ref={dialog} className={panel === 'settings' ? `${styles.dialog} ${styles.settingsDialog}` : styles.dialog}
+    {panel && !portrait && <dialog ref={dialog} className={`${styles.dialog} ${panel === 'start' ? styles.entryDialog : panel === 'settings' ? styles.settingsDialog : ''}`}
       aria-labelledby="seed-sling-dialog-title"
       onCancel={event => {
         event.preventDefault();
@@ -323,10 +324,14 @@ export default function SeedSling({ icon, standalone = false }: {
         pressedBackdrop.current = false;
       }}>
       {panel === 'start' ? <div className={styles.entry}>
-        <img src={icon} width="76" height="76" alt="" />
-        <h2 id="seed-sling-dialog-title">{t('种子突击队', 'Seed Sling')}</h2>
-        <p>{chapterName(level.chapter)} · {levelLabel(id)}</p>
-        <button type="button" className={styles.primary} onClick={enter}>{t('开始游戏', 'Start Game')}</button>
+        <div className={styles.titleLockup}>
+          <img src={icon} width="50" height="50" alt="" />
+          <h2 id="seed-sling-dialog-title">{t('种子突击队', 'Seed Sling')}</h2>
+        </div>
+        <p>{chapterName(level.chapter)} <span aria-hidden="true">/</span> {levelLabel(id)}</p>
+        <button type="button" className={styles.primary} onClick={enter}>
+          {id > 1 ? t('继续游戏', 'Continue') : t('开始游戏', 'Start Game')} <span className={styles.entryArrow} aria-hidden="true">→</span>
+        </button>
       </div> : <div className={styles.dialogContent}>
         <div className={styles.dialogHeader}>
           <h2 id="seed-sling-dialog-title">{panelTitles[panel]}</h2>
@@ -360,7 +365,7 @@ export default function SeedSling({ icon, standalone = false }: {
             const upcoming = locked && index === chapterTab + 1;
             return <button key={index} type="button" disabled={locked} aria-pressed={chapterTab === index}
               aria-label={locked ? t(`${chapterName(index)}，通关第 ${index * LEVELS_PER_CHAPTER} 关解锁${upcoming ? `，上一章已通关 ${clearedInChapter} / ${LEVELS_PER_CHAPTER} 关` : ''}`, `${chapterName(index)}, clear level ${index * LEVELS_PER_CHAPTER} to unlock`) : chapterName(index)}
-              data-upcoming={upcoming || undefined} onClick={() => setChapterTab(index)}>
+              data-upcoming={upcoming || undefined} style={{ '--landscape': `url(${landscapes[index]})` } as CSSProperties} onClick={() => setChapterTab(index)}>
               {locked && <Icon name="lock" />} {chapterName(index)}
               {upcoming && <span className={styles.unlockProgress} aria-hidden="true">
                 <span style={{ width: `${100 * clearedInChapter / LEVELS_PER_CHAPTER}%` }} />

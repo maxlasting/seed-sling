@@ -1,5 +1,5 @@
 import { DRONE_RADIUS, targetTypes, type TargetType } from './targets';
-import { chapters, GROUND, HEIGHT, SLING, SUN_X, WIDTH, type Ammo } from './levels';
+import { chapters, GROUND, SLING, WIDTH, type Ammo } from './levels';
 import { BLAST_WAVE_TICKS, BOOST_WAVE_TICKS, launchVelocity, type GameWorld, type Point } from './physics';
 
 type Ink = CanvasRenderingContext2D;
@@ -11,7 +11,7 @@ const blockPalette = {
   bumper: ['#285057', '#55b4bc', '#b2fcf0'],
 };
 
-function ellipse(ctx: Ink, x: number, y: number, w: number, h: number, color: string) {
+function ellipse(ctx: Ink, x: number, y: number, w: number, h: number, color: string | CanvasGradient) {
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.ellipse(x, y, w, h, 0, 0, Math.PI * 2);
@@ -44,143 +44,101 @@ function random(seed: number) {
   };
 }
 
-function pine(ctx: Ink, x: number, y: number, h: number, color: string) {
-  ctx.fillStyle = color;
-  ctx.fillRect(x - h * .032, y - h * .43, h * .064, h * .43);
-  for (let i = 0; i < 3; i++) {
-    const w = h * (.15 + i * .043);
-    const top = y - h + h * .19 * i;
-    shape(ctx, color, p => {
-      p.moveTo(x, top);
-      p.lineTo(x + w, top + h * .45);
-      p.quadraticCurveTo(x, top + h * .49, x - w, top + h * .45);
-    });
-  }
-}
-
-export function drawSky(ctx: Ink, chapter: number, extraSky: number, extraGround: number, seconds: number, sunX = SUN_X, sunRadiusScale = 1) {
+export function drawScenery(ctx: Ink, layout: {
+  chapter: number; width: number; height: number; ground: number; sun: number | null; image: HTMLImageElement;
+}) {
+  const { chapter, width, height, ground, sun, image } = layout;
   const theme = chapters[chapter];
-  const sky = ctx.createLinearGradient(0, -extraSky, 0, GROUND);
+  const sky = ctx.createLinearGradient(0, 0, 0, ground);
   sky.addColorStop(0, theme.sky);
-  sky.addColorStop(1, theme.horizon);
+  sky.addColorStop(1, theme.hill);
   ctx.fillStyle = sky;
-  ctx.fillRect(0, -extraSky, WIDTH, HEIGHT + extraSky + extraGround);
+  ctx.fillRect(0, 0, width, height);
 
-  const sunY = 116 - extraSky * .44;
-  const glow = (1 - Math.cos(seconds * .7)) * .5;
-  const outerGlow = 88 + glow * 9;
-  const innerGlow = 67 + glow * 4;
-  ellipse(ctx, sunX, sunY, outerGlow * sunRadiusScale, outerGlow, '#fff5be30');
-  ellipse(ctx, sunX, sunY, innerGlow * sunRadiusScale, innerGlow, '#fff6bd52');
-  ellipse(ctx, sunX, sunY, 54 * sunRadiusScale, 54, '#fff3be');
-  if (chapter === 5) {
-    line(ctx, [{ x: 60, y: 120 }, { x: 270, y: 165 }, { x: 495, y: 90 }, { x: 705, y: 107 }], '#b6fff047', 29);
+  if (image.complete && image.naturalWidth > 0) {
+    const scale = Math.max(width / image.naturalWidth, ground / image.naturalHeight);
+    const panoramaWidth = image.naturalWidth * scale;
+    const panoramaHeight = image.naturalHeight * scale;
+    ctx.drawImage(image, (width - panoramaWidth) / 2, ground - panoramaHeight, panoramaWidth, panoramaHeight);
   }
-  ctx.globalAlpha = .64;
-  for (const [origin, baseY, size] of [[165, 106, 1.12], [410, 153, .73], [634, 79, .70], [1008, 183, .92]]) {
-    const x = (origin + 112 + seconds * (9 + size * 7)) % (WIDTH + 224) - 112;
-    const y = baseY - extraSky * (.23 + origin / WIDTH * .4);
-    ellipse(ctx, x, y, 83 * size, 12 * size, '#fffbee');
-    ellipse(ctx, x - 24 * size, y - 6 * size, 30 * size, 15 * size, '#fffbee');
-    ellipse(ctx, x + 6 * size, y - 10 * size, 31 * size, 24 * size, '#fffbee');
-    ellipse(ctx, x + 39 * size, y - 4 * size, 24 * size, 16 * size, '#fffbee');
+
+  if (sun !== null) {
+    const y = ground * .24;
+    const radius = Math.min(width * .1, ground * .23);
+    const glow = ctx.createRadialGradient(sun, y, 0, sun, y, radius);
+    glow.addColorStop(0, '#ffdf9e65');
+    glow.addColorStop(.3, '#ffcc7550');
+    glow.addColorStop(1, '#ffbc5b00');
+    ellipse(ctx, sun, y, radius, radius, glow);
+    const light = ctx.createRadialGradient(sun, y, 0, sun, y, radius * .2);
+    light.addColorStop(0, '#fff7d9');
+    light.addColorStop(.78, '#ffe9b7e5');
+    light.addColorStop(1, '#ffe1a069');
+    ellipse(ctx, sun, y, radius * .2, radius * .2, light);
+  }
+
+  const shade = ctx.createLinearGradient(0, 0, 0, ground);
+  shade.addColorStop(0, '#0d171938');
+  shade.addColorStop(.45, '#0d171900');
+  shade.addColorStop(1, '#14252160');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, width, ground);
+
+  const earth = ctx.createLinearGradient(0, ground, 0, height);
+  earth.addColorStop(0, '#34443a');
+  earth.addColorStop(.32, '#192923');
+  earth.addColorStop(1, '#101b18');
+  ctx.fillStyle = earth;
+  ctx.fillRect(0, ground, width, height - ground);
+  ctx.fillStyle = '#14231eed';
+  ctx.fillRect(0, ground - 1, width, 2);
+
+  const edge = ctx.createLinearGradient(0, ground - 3, 0, ground + 8);
+  edge.addColorStop(0, theme.grass + '00');
+  edge.addColorStop(.42, theme.grass + 'a8');
+  edge.addColorStop(1, '#25372b00');
+  ctx.fillStyle = edge;
+  ctx.fillRect(0, ground - 3, width, 11);
+
+  const grain = random(chapter + 147);
+  for (let i = 0; i < 210; i++) {
+    const x = grain() * width;
+    const y = ground + 4 + grain() * Math.max(0, height - ground - 4);
+    ellipse(ctx, x, y, 1 + grain() * 5, .3 + grain() * 1.3, i % 3 ? '#b6be942e' : '#0d161585');
+  }
+  for (let i = 0; i < 95; i++) {
+    const x = grain() * width;
+    const lean = grain() * 7 - 3.5;
+    line(ctx, [{ x, y: ground + 1 }, { x: x + lean, y: ground - 1 - grain() * 6 }], i % 3 ? '#91a46b72' : '#c9d9959c', 1);
+  }
+}
+
+export function drawMotes(ctx: Ink, seconds: number, width: number, height: number, ground: number) {
+  ctx.fillStyle = '#ffe2a7';
+  for (let i = 0; i < 24; i++) {
+    const x = ((i * .618034 + seconds * (.009 + i % 3 * .005)) % 1) * width;
+    const y = ground * (.33 + (i * .379 % 1) * .66) + Math.sin(seconds + i) * height * .015;
+    ctx.globalAlpha = .09 + (1 + Math.cos(seconds * 1.1 + i * 2)) * .19;
+    const size = i % 5 === 0 ? 2 : 1;
+    ctx.fillRect(x, y, size, size);
   }
   ctx.globalAlpha = 1;
 }
 
-export function drawTerrain(ctx: Ink, chapter: number, extraGround: number) {
-  const theme = chapters[chapter];
-  const rand = random(147 + chapter * 53);
-  const peaks = chapter === 1
-    ? [[75, 280, 180], [335, 293, 230], [645, 273, 240], [960, 280, 230]]
-    : chapter === 4
-      ? [[95, 214, 230], [340, 169, 280], [585, 218, 210], [808, 159, 245], [1060, 202, 210]]
-      : [[47, 203, 215], [265, 238, 220], [518, 189, 250], [755, 244, 170], [1030, 203, 205]];
-  for (const [x, y, w] of peaks) {
-    if (chapter === 2) {
-      shape(ctx, '#d1917165', p => {
-        p.moveTo(x - w, 455);
-        p.lineTo(x - w * .46, y + 100);
-        p.lineTo(x - w * .33, y + 38);
-        p.lineTo(x + w * .26, y + 38);
-        p.lineTo(x + w * .39, y + 124);
-        p.lineTo(x + w, 455);
-      });
-      line(ctx, [{ x: x - w * .41, y: y + 79 }, { x: x + w * .32, y: y + 79 }], '#ffe5aa49', 8);
-      continue;
-    }
-    shape(ctx, '#eef8e966', p => {
-      p.moveTo(x - w, 444);
-      p.lineTo(x - w * .22, y + 31);
-      p.lineTo(x, y);
-      p.lineTo(x + w * .31, y + 51);
-      p.lineTo(x + w, 444);
-    });
-    if (chapter === 1) continue;
-    shape(ctx, chapter === 4 ? '#f8fbfbd0' : '#ffffeb75', p => {
-      p.moveTo(x - w * .29, y + 46);
-      p.lineTo(x, y);
-      p.lineTo(x + w * .31, y + 51);
-      p.lineTo(x + w * .04, y + 34);
-      p.lineTo(x - w * .07, y + 48);
-      p.lineTo(x - w * .13, y + 35);
-    });
-  }
-
-  for (let layer = 0; layer < 3; layer++) {
-    const mid = 354 + layer * 44;
-    ctx.globalAlpha = .32 + layer * .24;
-    const wave = (x: number) => mid + Math.sin(x / (115 + layer * 26) + layer * 2) * (24 + layer * 4);
-    shape(ctx, theme.hill, p => {
-      p.moveTo(0, wave(0));
-      for (let x = 12; x <= WIDTH; x += 12) p.lineTo(x, wave(x));
-      p.lineTo(WIDTH, GROUND + 4);
-      p.lineTo(0, GROUND + 4);
-    });
-    if (chapter === 1 && layer < 2) {
-      for (let i = 0; i < 26; i++) {
-        const x = rand() * WIDTH;
-        ellipse(ctx, x, wave(x) + 12 + rand() * 28, 4 + rand() * 21, 1, '#f3ffffba');
-      }
-    }
-    for (let i = 0; i < (chapter === 3 ? 44 : chapter === 1 || chapter === 2 ? 11 : 38); i++) {
-      const x = i * 31 + rand() * 24;
-      const distributed = chapter === 1 || chapter === 2 ? x * 3.35 : x;
-      pine(ctx, distributed, wave(distributed) + 15 + rand() * 15, 12 + layer * 10 + rand() * (chapter === 3 ? 41 : 22), theme.hill);
-    }
-  }
-  ctx.globalAlpha = 1;
-  const dirt = ctx.createLinearGradient(0, GROUND, 0, HEIGHT + Math.min(100, extraGround));
-  dirt.addColorStop(0, '#394e3f');
-  dirt.addColorStop(1, '#202e2b');
-  ctx.fillStyle = dirt;
-  ctx.fillRect(0, GROUND, WIDTH, HEIGHT + extraGround - GROUND);
-  ctx.fillStyle = theme.grass;
-  ctx.fillRect(0, GROUND, WIDTH, 12);
-  for (let i = 0; i < 155; i++) {
-    const x = rand() * WIDTH;
-    const y = GROUND + 19 + rand() * (64 + extraGround);
-    ellipse(ctx, x, y, 1 + rand() * 6, 1 + rand() * 2, i % 3 ? '#c1d4a01b' : '#0e201d60');
-    shape(ctx, i % 3 ? theme.grass : '#c7e482', p => {
-      p.moveTo(x, GROUND + 4);
-      p.quadraticCurveTo(x - 5, GROUND - 5, x - 3, GROUND - 4 - rand() * 8);
-      p.quadraticCurveTo(x + 1, GROUND - 6, x + 4, GROUND + 2);
-    });
-  }
-  for (const [x, h] of [[-5, 112], [39, 64], [1101, 80], [1124, 134]]) {
-    pine(ctx, x, GROUND + 9, h, '#315e50');
-  }
-}
-
-function drawAmmo(ctx: Ink, x: number, y: number, ammo: Ammo, size = 1) {
-  ctx.save();
-  ctx.translate(x, y);
+function paintAmmo(ctx: Ink, ammo: Ammo) {
   const colors = { seed: ['#fdd15b', '#ee9839'], wing: ['#87efe3', '#36aeb5'], stone: ['#c7b8f9', '#806abe'], burst: ['#ffbd72', '#de4e40'] }[ammo];
   const scale = ammo === 'stone' ? 1.13 : ammo === 'wing' ? .94 : 1;
-  ctx.scale(scale * size, scale * size);
-  ellipse(ctx, 0, 1, 19, 19, '#30383a');
-  ellipse(ctx, 0, 0, 16, 16, colors[1]);
-  ellipse(ctx, -3, -4, 12, 10, colors[0]);
+  ctx.scale(scale, scale);
+  const skin = ctx.createRadialGradient(-7, -9, 1, 1, 1, 19);
+  skin.addColorStop(0, '#fff3c8');
+  skin.addColorStop(.34, colors[0]);
+  skin.addColorStop(.72, colors[1]);
+  skin.addColorStop(1, '#422c22');
+  ellipse(ctx, 0, 1, 19, 19, '#1a2220');
+  ellipse(ctx, 0, 0, 17.5, 17.5, skin);
+  ellipse(ctx, -7, -8, 4, 2.3, '#ffffff66');
+  ellipse(ctx, -10, 6, 1, 1, '#fff9c5a0');
+  ellipse(ctx, -6, 11, 1, 1, '#fff9c5a0');
   shape(ctx, colors[0], p => {
     p.moveTo(-7, -13);
     p.quadraticCurveTo(-18, -25, -9, -23);
@@ -192,14 +150,26 @@ function drawAmmo(ctx: Ink, x: number, y: number, ammo: Ammo, size = 1) {
   ellipse(ctx, 6, -1, 2.5, 3.2, '#2e3038');
   ellipse(ctx, -7, 1, 3, 1.8, '#fff6dc81');
   line(ctx, [{ x: 3, y: 8 }, { x: 8, y: 7 }], '#773f36', 2);
-  ctx.restore();
 }
 
-function drawDrone(ctx: Ink, type: TargetType, health: number, hit: boolean) {
+function paintDrone(ctx: Ink, type: TargetType, health: number, hit: boolean) {
   const paint = targetTypes[type].paint;
-  ellipse(ctx, 0, 0, 21, 19, '#273b42');
-  ellipse(ctx, 0, -1, 18, 16, hit ? '#ffedc4' : paint);
-  ellipse(ctx, 0, -1, 15, 10, '#203442');
+  const alloy = ctx.createLinearGradient(-6, -19, 7, 18);
+  alloy.addColorStop(0, '#f9edd2');
+  alloy.addColorStop(.22, hit ? '#ffdf9e' : paint);
+  alloy.addColorStop(.57, hit ? '#9c5645' : '#2a4248');
+  alloy.addColorStop(.82, '#101c22');
+  alloy.addColorStop(1, paint);
+  ellipse(ctx, 0, 0, 22, 20, '#10171f');
+  ellipse(ctx, 0, -1, 21, 18, alloy);
+  const glass = ctx.createLinearGradient(0, -12, 0, 11);
+  glass.addColorStop(0, '#233946');
+  glass.addColorStop(.48, '#0e1c25');
+  glass.addColorStop(1, '#2c5460');
+  ellipse(ctx, 0, 0, 16, 11, '#131b21');
+  ellipse(ctx, 0, 0, 14.5, 9.5, glass);
+  ellipse(ctx, 0, -6, 10, 1.2, '#a4bfd039');
+  for (const screw of [-17, 17]) ellipse(ctx, screw, 5, 1.3, 1.3, '#d1ba8a');
 
   if (type === 'armor') {
     line(ctx, [{ x: -18, y: -4 }, { x: -10, y: -15 }, { x: 10, y: -15 }, { x: 18, y: -4 }], '#bfb4eb', 5);
@@ -230,9 +200,11 @@ function drawDrone(ctx: Ink, type: TargetType, health: number, hit: boolean) {
     line(ctx, [{ x: -8, y: -14 }, { x: 8, y: -14 }], '#edbd86', 3);
   }
   const eye = hit || health < .45 ? '#ffb474' : '#b6fff2';
-  ellipse(ctx, -5, -1, 2.5, 4, eye);
+  ellipse(ctx, -5, -1, 4.4, 5.5, eye + '42');
+  ellipse(ctx, -5, -1, 2.4, 3.7, eye);
   if (health >= .45) {
-    ellipse(ctx, 5, -1, 2.5, 4, eye);
+    ellipse(ctx, 5, -1, 4.4, 5.5, eye + '42');
+    ellipse(ctx, 5, -1, 2.4, 3.7, eye);
   } else {
     line(ctx, [{ x: 3, y: -3 }, { x: 8, y: 2 }], eye, 1.6);
     line(ctx, [{ x: 8, y: -3 }, { x: 3, y: 2 }], eye, 1.6);
@@ -244,6 +216,33 @@ function drawDrone(ctx: Ink, type: TargetType, health: number, hit: boolean) {
     line(ctx, [{ x: -18, y: 4 }, { x: -13, y: 7 }, { x: -15, y: 10 }, { x: -10, y: 14 }], '#273b42', 2);
     if (health < .45) line(ctx, [{ x: 17, y: 4 }, { x: 12, y: 7 }, { x: 14, y: 13 }], '#273b42', 2);
   }
+}
+
+const sprites = new Map<string, HTMLCanvasElement>();
+const SPRITE_RADIUS = 30;
+
+function sprite(key: string, paint: (ctx: Ink) => void) {
+  let canvas = sprites.get(key);
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    canvas.width = canvas.height = SPRITE_RADIUS * 6;
+    const ctx = canvas.getContext('2d')!;
+    ctx.setTransform(3, 0, 0, 3, canvas.width / 2, canvas.height / 2);
+    paint(ctx);
+    sprites.set(key, canvas);
+  }
+  return canvas;
+}
+
+function drawAmmo(ctx: Ink, x: number, y: number, ammo: Ammo, size: number) {
+  const radius = SPRITE_RADIUS * size;
+  ctx.drawImage(sprite(ammo, ink => paintAmmo(ink, ammo)), x - radius, y - radius, radius * 2, radius * 2);
+}
+
+function drawDrone(ctx: Ink, type: TargetType, health: number, hit: boolean) {
+  const wear = health < .45 ? .4 : health < 1 ? .7 : 1;
+  ctx.drawImage(sprite(`${type}:${wear}:${hit}`, ink => paintDrone(ink, type, wear, hit)),
+    -SPRITE_RADIUS, -SPRITE_RADIUS, SPRITE_RADIUS * 2, SPRITE_RADIUS * 2);
 }
 
 function effectRing(ctx: Ink, x: number, y: number, radius: number, opacity: number, width: number, color = '#a8fff4') {
@@ -263,11 +262,14 @@ export function drawWorld(ctx: Ink, world: GameWorld, pull: Point | null, shotPo
 
   const wingTrail = standalone && world.activeAmmo === 'wing';
   const trailColor = wingTrail ? '#96fff2dd' : '#fffbdf75';
-  const trailRadius = wingTrail ? 2.8 : 2.3;
+  const trailRadius = wingTrail ? 3.5 : 3;
   for (let i = 0; i < world.trail.length; i++) {
     const { x, y } = world.trail[i];
-    ellipse(ctx, x, y, trailRadius, trailRadius, trailColor);
+    const age = (i + 1) / world.trail.length;
+    ctx.globalAlpha = age * .8;
+    ellipse(ctx, x, y, trailRadius * age, trailRadius * age, trailColor);
   }
+  ctx.globalAlpha = 1;
   if (pull) {
     const velocity = launchVelocity(pull);
     let { x, y } = pull;
@@ -277,7 +279,10 @@ export function drawWorld(ctx: Ink, world: GameWorld, pull: Point | null, shotPo
       x += velocity.x;
       y += velocity.y;
       if (x > WIDTH || y > GROUND - 10) break;
-      if (tick % 4 === 0) ellipse(ctx, x, y, 3.8, 3.8, '#fffefa');
+      if (tick % 4 === 0) {
+        ellipse(ctx, x, y, 4.6, 4.6, '#172826a0');
+        ellipse(ctx, x, y, 2.8, 2.8, tick < 30 ? '#fff2c5' : '#e5f4e0b0');
+      }
     }
   }
 
@@ -298,9 +303,12 @@ export function drawWorld(ctx: Ink, world: GameWorld, pull: Point | null, shotPo
       ctx.fillRect(-w / 2, -h / 2, w, h);
       ctx.fillStyle = palette[1];
       ctx.fillRect(-w / 2 + 2, -h / 2 + 2, w - 4, h - 4);
-      ctx.fillStyle = palette[2];
-      ctx.fillRect(-w / 2 + 3, -h / 2 + 3, w - 6, 3);
-      ctx.fillRect(-w / 2 + 3, -h / 2 + 6, 2, h - 10);
+      ctx.fillStyle = palette[0] + '90';
+      ctx.fillRect(-w / 2 + 2, h / 2 - 5, w - 4, 3);
+      ctx.fillRect(w / 2 - 5, -h / 2 + 3, 3, h - 7);
+      ctx.fillStyle = palette[2] + 'e0';
+      ctx.fillRect(-w / 2 + 3, -h / 2 + 3, w - 6, 2);
+      ctx.fillRect(-w / 2 + 3, -h / 2 + 5, 1.5, h - 9);
       if (kind === 'pod') {
         ellipse(ctx, 0, 1, w * .35, h * .35, '#ffe188');
         shape(ctx, '#c85f43', p => {
@@ -338,7 +346,8 @@ export function drawWorld(ctx: Ink, world: GameWorld, pull: Point | null, shotPo
   const wood = standalone ? 1.50 : 1;
   const seedSize = standalone ? 1.42 : 1;
   ellipse(ctx, 152, 471, standalone ? 59 : 43, 6, '#253a37a0');
-  line(ctx, [base, joint, back], '#644231', 18 * wood);
+  line(ctx, [base, joint, back], '#271d1b', 20 * wood);
+  line(ctx, [base, joint, back], '#71482e', 16 * wood);
   line(ctx, [{ x: 151, y: 457 }, { x: 153, y: 406 }, { x: back.x - 4 * wood, y: back.y + 5 }], '#b97744', 6 * wood);
   if (round.phase === 'ready') {
     line(ctx, [back, pouch], '#744334', 7 * wood);
@@ -356,12 +365,23 @@ export function drawWorld(ctx: Ink, world: GameWorld, pull: Point | null, shotPo
       drawAmmo(ctx, pouch.x, pouch.y, ammo, seedSize);
     }
   }
-  line(ctx, [joint, bend, front], '#704932', 16 * wood);
+  line(ctx, [joint, bend, front], '#30231e', 18 * wood);
+  line(ctx, [joint, bend, front], '#865334', 14 * wood);
   line(ctx, [{ x: 152, y: 403 }, { x: bend.x - 4, y: bend.y - 1 }, { x: front.x - 3 * wood, y: front.y + 3 }], '#c1884c', 5 * wood);
   for (const fork of [front, back]) {
-    line(ctx, [{ x: fork.x - 6 * wood, y: fork.y + 5 }, { x: fork.x + 6 * wood, y: fork.y + 3 }], '#e3bd7d', 4 * wood);
+    const band = [{ x: fork.x - 6 * wood, y: fork.y + 5 }, { x: fork.x + 6 * wood, y: fork.y + 3 }];
+    line(ctx, band, '#4b3422', 8 * wood);
+    line(ctx, band, '#d4a55f', 5.5 * wood);
+    line(ctx, band.map(({ x, y }) => ({ x, y: y - 2 })), '#ffe6af', 1.35 * wood);
   }
-  if (round.phase === 'ready') line(ctx, [front, pouch], '#8b5040', 5 * wood);
+  for (let i = 0; i < 5; i++) {
+    const y = 428 + i * 4;
+    line(ctx, [{ x: 146, y: y + 2 }, { x: 161, y }], i % 2 === 0 ? '#d0a479' : '#392520', 3 * wood);
+  }
+  if (round.phase === 'ready') {
+    line(ctx, [front, pouch], '#442a21', 6 * wood);
+    line(ctx, [front, pouch], '#e1a452', 3 * wood);
+  }
   if (standalone && world.boostWave && !reducedMotion) {
     const { x, y, life } = world.boostWave;
     const remaining = life / BOOST_WAVE_TICKS;
@@ -383,12 +403,25 @@ export function drawWorld(ctx: Ink, world: GameWorld, pull: Point | null, shotPo
     const remaining = life / BLAST_WAVE_TICKS;
     const spread = reducedMotion ? radius * .36 : radius * (1 - remaining ** 2);
     effectRing(ctx, x, y, Math.max(14, spread), remaining, 3.5, '#ffce78');
-    if (!reducedMotion) effectRing(ctx, x, y, Math.max(8, spread * .65), remaining * .6, 2, '#fff2b4');
+    if (!reducedMotion) {
+      const glowRadius = Math.max(12, radius * (.32 + (1 - remaining) * .62));
+      const flash = ctx.createRadialGradient(x, y, 0, x, y, glowRadius);
+      const light = Math.round(64 * remaining ** 2).toString(16).padStart(2, '0');
+      flash.addColorStop(0, '#fff4c4' + light);
+      flash.addColorStop(.36, '#ff962e' + light);
+      flash.addColorStop(1, '#ff872800');
+      ellipse(ctx, x, y, glowRadius, glowRadius, flash);
+      effectRing(ctx, x, y, Math.max(8, spread * .65), remaining * .6, 2, '#fff2b4');
+    }
   }
   for (const p of world.particles) {
     ctx.globalAlpha = p.life / p.max;
     ctx.fillStyle = p.color;
-    ctx.fillRect(p.x, p.y, p.size, p.size);
+    if (!reducedMotion && Math.abs(p.vx) + Math.abs(p.vy) > 4) {
+      line(ctx, [p, { x: p.x - p.vx * 1.5, y: p.y - p.vy * 1.5 }], p.color, p.size * .48);
+    } else {
+      ctx.fillRect(p.x, p.y, p.size, p.size);
+    }
   }
   ctx.globalAlpha = 1;
 }
