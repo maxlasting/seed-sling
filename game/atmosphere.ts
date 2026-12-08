@@ -52,7 +52,7 @@ export function createAtmosphere(chapter: number) {
         if (kind === 'leaf' && i % 3 === 0) {
           ctx.ellipse(x, y, size * 2.2, size * (.44 + Math.abs(drift) * .53), drift, 0, TAU);
         } else if (kind === 'spray' || kind === 'dust') {
-          ctx.ellipse(x, y, size * (1.4 + depth * 2), size * .42, -.18, 0, TAU);
+          ctx.ellipse(x, y, size * 1.45, size * .75, -.18, 0, TAU);
         } else {
           ctx.ellipse(x, y, size, size, 0, 0, TAU);
         }
@@ -64,7 +64,6 @@ export function createAtmosphere(chapter: number) {
           ctx.fill();
         }
       }
-      windThreads(ctx, time, width, ground, colors[0], kind === 'spray' || kind === 'dust' ? 9 : 5);
     }
 
     const bladeScale = Math.max(.64, Math.min(1.65, scale));
@@ -97,23 +96,6 @@ export function createAtmosphere(chapter: number) {
     }
     ctx.restore();
   };
-}
-
-function windThreads(ctx: CanvasRenderingContext2D, time: number, width: number, ground: number, color: string, count: number) {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 1.25;
-  ctx.lineCap = 'round';
-  for (let i = 0; i < count; i++) {
-    const phase = wrap(time * (.14 + i % 3 * .035) + i * .618);
-    const x = wrap(i * .347 + time * .065) * (width + 240) - 120;
-    const y = ground * (.36 + wrap(i * .613) * .58) + Math.sin(time + i) * 8;
-    const length = (45 + i % 4 * 22) * Math.sin(Math.PI * phase);
-    ctx.globalAlpha = Math.sin(Math.PI * phase) ** 2 * .26;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.bezierCurveTo(x + length * .24, y - 11, x + length * .7, y - 12, x + length, y - 7);
-    ctx.stroke();
-  }
 }
 
 function aurora(ctx: CanvasRenderingContext2D, time: number, width: number, ground: number) {
