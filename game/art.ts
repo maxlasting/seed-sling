@@ -1,4 +1,5 @@
 import { DRONE_RADIUS, targetTypes, type TargetType } from './targets';
+import { blastTypes, type PodBlast } from './explosions';
 import { chapters, GROUND, SLING, WIDTH, type Ammo } from './levels';
 import { BLAST_WAVE_TICKS, BOOST_WAVE_TICKS, MAX_PULL_DISTANCE, TRAIL_TICKS, launchVelocity, type GameWorld, type Point } from './physics';
 
@@ -7,8 +8,12 @@ const blockPalette = {
   wood: ['#75452d', '#cd853d', '#edb463'],
   glass: ['#3c737e', '#78c4d2', '#c0f6f5'],
   rock: ['#465160', '#89959e', '#b8c3c9'],
-  pod: ['#75342e', '#ef8449', '#ffe188'],
   bumper: ['#285057', '#55b4bc', '#b2fcf0'],
+};
+const podPalette = {
+  fire: ['#75342e', '#ef8449', '#ffe188'],
+  shatter: ['#47326d', '#9775d4', '#ebd3ff'],
+  gust: ['#215654', '#4db4a0', '#c4fff1'],
 };
 const ammoLight = { seed: '#ffdb8b', wing: '#9af8ed', stone: '#d8c8ff', burst: '#ff9c67' };
 const TAU = Math.PI * 2;
@@ -276,6 +281,23 @@ function drawCloud(ctx: Ink, x: number, y: number, radius: number, color: string
   ctx.drawImage(puff, x - radius, y - radius, radius * 2, radius * 2);
 }
 
+function drawPodMark(ctx: Ink, blast: PodBlast, w: number, h: number) {
+  const [ink, , light] = podPalette[blast];
+  ellipse(ctx, 0, 1, w * .35, h * .35, light);
+  if (blast === 'shatter') {
+    line(ctx, [{ x: 1, y: -9 }, { x: -4, y: -2 }, { x: 3, y: 1 }, { x: -2, y: 10 }], ink, 2.8);
+  } else if (blast === 'gust') {
+    for (const y of [-3, 4]) {
+      line(ctx, [{ x: -6, y: y + 2 }, { x: 0, y: y - 3 }, { x: 6, y: y + 2 }], ink, 2.3);
+    }
+  } else {
+    shape(ctx, '#c85f43', p => {
+      p.moveTo(0, -10); p.lineTo(3, -3); p.lineTo(10, 0); p.lineTo(3, 3);
+      p.lineTo(0, 10); p.lineTo(-3, 3); p.lineTo(-10, 0); p.lineTo(-3, -3);
+    });
+  }
+}
+
 function drawCombatEffects(ctx: Ink, world: GameWorld, reducedMotion: boolean) {
   ctx.save();
   if (!reducedMotion) {
@@ -288,28 +310,49 @@ function drawCombatEffects(ctx: Ink, world: GameWorld, reducedMotion: boolean) {
     ctx.globalAlpha = 1;
   }
 
-  for (const { x, y, radius, life } of world.blastWaves) {
+  for (const { x, y, radius, life, kind } of world.blastWaves) {
+    const { ring, core, sparks } = blastTypes[kind];
     const remaining = life / BLAST_WAVE_TICKS;
     const age = 1 - remaining;
     const spread = Math.max(12, radius * (1 - remaining ** 2.6));
     if (reducedMotion) {
-      effectRing(ctx, x, y, radius * .42, remaining * .78, 3.5, '#ffce78');
+      effectRing(ctx, x, y, radius * .42, remaining * .78, 3.5, ring);
       continue;
     }
     const heat = Math.max(0, 1 - age * 2.5);
     if (heat > 0) {
       const glowRadius = radius * (.27 + age * .99);
       const flash = ctx.createRadialGradient(x, y, 0, x, y, glowRadius);
-      flash.addColorStop(0, '#fffbe7');
-      flash.addColorStop(.25, '#fff0a8');
-      flash.addColorStop(.58, '#f7a13ddd');
-      flash.addColorStop(1, '#ff6c2400');
+      flash.addColorStop(0, '#fffdf4');
+      flash.addColorStop(.25, core);
+      flash.addColorStop(.58, sparks + 'dd');
+      flash.addColorStop(1, sparks + '00');
       ctx.globalAlpha = heat * .92;
       ellipse(ctx, x, y, glowRadius, glowRadius, flash);
       ctx.globalAlpha = 1;
     }
-    effectRing(ctx, x, y, spread, remaining ** 1.5 * .78, 2 + remaining * 4, '#ffc478');
-    effectRing(ctx, x, y, Math.max(8, spread * .58), remaining ** 2 * .76, 1.6 + remaining, '#fff5c3');
+    if (kind === 'shatter') {
+      ctx.globalAlpha = remaining ** 1.4 * .85;
+      const corners = Array.from({ length: 7 }, (_, i) => {
+        const angle = i * TAU / 6 + .25;
+        const reach = spread * (i % 2 ? .83 : 1);
+        return { x: x + Math.cos(angle) * reach, y: y + Math.sin(angle) * reach };
+      });
+      line(ctx, corners, ring, 2 + remaining * 3);
+    } else if (kind === 'gust') {
+      ctx.strokeStyle = ring;
+      ctx.lineWidth = 2 + remaining * 3;
+      for (let i = 0; i < 2; i++) {
+        ctx.globalAlpha = remaining ** 1.4 * (.83 - i * .32);
+        ctx.beginPath();
+        ctx.ellipse(x, y - age * radius * .37 - i * 11, spread * (.95 - i * .29), spread * .35, 0, 0, TAU);
+        ctx.stroke();
+      }
+    } else {
+      effectRing(ctx, x, y, spread, remaining ** 1.5 * .78, 2 + remaining * 4, ring);
+      if (kind === 'aurora') effectRing(ctx, x, y, spread * 1.12, remaining ** 2 * .55, 2.5, sparks);
+    }
+    effectRing(ctx, x, y, Math.max(8, spread * .58), remaining ** 2 * .76, 1.6 + remaining, core);
     ctx.globalAlpha = remaining ** 1.9 * .77;
     const phase = (x + y) * .1;
     for (let i = 0; i < 9; i++) {
@@ -319,7 +362,7 @@ function drawCombatEffects(ctx: Ink, world: GameWorld, reducedMotion: boolean) {
       line(ctx, [
         { x: x + Math.cos(angle) * start, y: y + Math.sin(angle) * start },
         { x: x + Math.cos(angle) * end, y: y + Math.sin(angle) * end },
-      ], i % 2 ? '#ff9d4e' : '#fff0af', 2.25 * remaining);
+      ], i % 2 ? sparks : core, 2.25 * remaining);
     }
     ctx.globalAlpha = 1;
   }
@@ -410,7 +453,8 @@ export function drawWorld(ctx: Ink, world: GameWorld, pull: Point | null, shotPo
       });
     } else {
       const { w, h } = piece.size;
-      const palette = blockPalette[kind];
+      const blast = piece.blast ?? 'fire';
+      const palette = kind === 'pod' ? podPalette[blast] : blockPalette[kind];
       ctx.fillStyle = palette[0];
       ctx.fillRect(-w / 2, -h / 2, w, h);
       ctx.fillStyle = palette[1];
@@ -422,11 +466,7 @@ export function drawWorld(ctx: Ink, world: GameWorld, pull: Point | null, shotPo
       ctx.fillRect(-w / 2 + 3, -h / 2 + 3, w - 6, 2);
       ctx.fillRect(-w / 2 + 3, -h / 2 + 5, 1.5, h - 9);
       if (kind === 'pod') {
-        ellipse(ctx, 0, 1, w * .35, h * .35, '#ffe188');
-        shape(ctx, '#c85f43', p => {
-          p.moveTo(0, -10); p.lineTo(3, -3); p.lineTo(10, 0); p.lineTo(3, 3);
-          p.lineTo(0, 10); p.lineTo(-3, 3); p.lineTo(-10, 0); p.lineTo(-3, -3);
-        });
+        drawPodMark(ctx, blast, w, h);
       } else if (kind === 'bumper') {
         for (const stripe of [-17, 0, 17]) {
           line(ctx, [{ x: stripe - 4, y: 1 }, { x: stripe, y: -3 }, { x: stripe + 4, y: 1 }], '#e4fff4', 2.2);

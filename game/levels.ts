@@ -1,4 +1,5 @@
 import { campaign } from './campaign';
+import type { PodBlast } from './explosions';
 import { DRONE_RADIUS, PHONE_DRONE_RADIUS, type TargetType } from './targets';
 
 export const LEVELS_PER_CHAPTER = 20;
@@ -10,7 +11,7 @@ export const SUN_X = 852;
 
 export type Ammo = 'seed' | 'wing' | 'stone' | 'burst';
 export type Material = 'wood' | 'glass' | 'rock' | 'pod' | 'bumper';
-export type Block = { x: number; y: number; w: number; h: number; material: Material };
+export type Block = { x: number; y: number; w: number; h: number; material: Material; blast?: PodBlast };
 export type Target = { x: number; y: number; type: TargetType; radius: number };
 export type Level = { id: number; chapter: number; name: string; blocks: Block[]; targets: Target[]; ammo: Ammo[]; par: number; armorScale: number; lesson?: string };
 
@@ -38,8 +39,8 @@ function makeLevels(standalone: boolean): Level[] {
     const blocks: Block[] = [];
     const targets: Target[] = [];
 
-    function block(x: number, bottom: number, w: number, h: number, material: Material) {
-      blocks.push({ x, y: bottom - h / 2, w, h, material });
+    function block(x: number, bottom: number, w: number, h: number, material: Material, blast?: PodBlast) {
+      blocks.push({ x, y: bottom - h / 2, w, h, material, blast });
     }
 
     function drone(x: number, bottom: number, type: TargetType) {
@@ -69,7 +70,7 @@ function makeLevels(standalone: boolean): Level[] {
           break;
         }
         case 'pod':
-          block(x, GROUND, 36, 36, 'pod');
+          block(x, GROUND, 36, 36, 'pod', formation.blast);
           break;
         case 'bumper':
           block(x, GROUND, 58, 17, 'bumper');

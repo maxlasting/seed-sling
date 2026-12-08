@@ -446,7 +446,7 @@ export default function SeedSling({ icon, standalone = false }: {
         {panel === 'help' && <div className={styles.instructions}>
           <p>{t('点击库存里的任意种子即可装填。按住弹弓上的种子，向后拖动调整力度和角度。沿着白色轨迹瞄准，松手发射。', 'Select a seed to load it. Pull it back to adjust power and angle, follow the white dots, and release to fire.')}</p>
           <p>{t('击落所有巡逻机即可过关。巡逻机从高处摔落或被坠物砸中都会掉血。压在身上的梁板会持续造成伤害。留得越多种子，星级越高。', 'Defeat every drone. Falls, falling debris, and heavy beams deal damage. Save seeds to earn more stars.')}</p>
-          <p>{t('玻璃易碎，岩柱结实，撞击爆爆果会连带引爆邻近爆爆果。蓝色弹力垫能把种子弹向高处。', 'Glass breaks easily, stone pillars resist impact, and explosive pods can set off nearby pods. Blue pads bounce seeds upward.')}</p>
+          <p>{t('玻璃易碎，岩柱结实，蓝色弹力垫能把种子弹向高处。橙色爆爆果能引爆邻近的果实，紫色裂岩果能炸碎附近的岩柱，青色风爆果会把梁柱和巡逻机掀飞。', 'Glass breaks easily, stone pillars resist impact, and blue pads bounce seeds upward. Orange Blast Pods set off nearby pods, purple Rockbreaker Pods shatter nearby stone pillars, and teal Gust Pods fling beams and drones into the air.')}</p>
           <p>{t('侦察机护甲薄，弹簧机耐摔。装甲机和首领机适合用岩壳种或爆芽种对付，盾卫机的正面护盾可用岩壳种穿透，也可以从上方绕开。重型机坠落时能砸坏下方结构。', 'Scouts have light armor; spring drones resist falls. Use Stone or Blast Seeds against armored drones and bosses. Pierce shields with Stone Seeds or attack from above. Falling heavy drones crush structures.')}</p>
           <p>{t(
             `想自由选关时，点击战场左上角的关卡数字 ${UNLOCK_MENU_TAPS} 次，然后打开「设置」并开启「解锁全部关卡」。确认开始新游戏后，开关会关闭并隐藏。`,

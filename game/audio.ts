@@ -1,4 +1,5 @@
 import { makeMusic } from './music';
+import { blastTypes, type BlastKind } from './explosions';
 
 export type GameCue = 'launch' | 'break' | 'glass' | 'impact' | 'hit' | 'critical' | 'down' | 'boost' | 'bounce' | 'blast' | 'combo' | 'rampage' | 'win' | 'celebrate';
 
@@ -99,7 +100,7 @@ export class GameAudio {
     this.music = { source: music, gain: gain.gain };
   }
 
-  private playBlast(context: AudioContext, output: GainNode) {
+  private playBlast(context: AudioContext, output: GainNode, kind: BlastKind) {
     if (!this.blastBuffer) {
       const rate = context.sampleRate;
       this.blastBuffer = context.createBuffer(1, Math.ceil(rate * .50), rate);
@@ -127,11 +128,12 @@ export class GameAudio {
     }
     const source = context.createBufferSource();
     source.buffer = this.blastBuffer;
+    source.playbackRate.value = blastTypes[kind].pitch;
     source.connect(output);
     source.start();
   }
 
-  play = (cue: GameCue) => {
+  play = (cue: GameCue, blast: BlastKind = 'fire') => {
     const context = this.context;
     if (!this.enabled || !this.foreground || !context || !this.output || context.state !== 'running') return;
     const previous = this.lastCue.get(cue) ?? -Infinity;
@@ -144,7 +146,7 @@ export class GameAudio {
       gain.setTargetAtTime(MUSIC_VOLUME, context.currentTime + .15, .08);
     }
     if (cue === 'blast') {
-      this.playBlast(context, this.output);
+      this.playBlast(context, this.output, blast);
       return;
     }
     for (const [start, end, duration, delay] of notes[cue]) {
