@@ -39,7 +39,6 @@ export function createAtmosphere(chapter: number) {
     const time = reducedMotion ? 0 : seconds;
     ctx.save();
     if (!reducedMotion) {
-      if (kind === 'star') aurora(ctx, time, width, ground);
       for (const [i, mote] of motes.entries()) {
         const { depth, phase } = mote;
         const drift = Math.sin(time * .9 + phase);
@@ -96,23 +95,4 @@ export function createAtmosphere(chapter: number) {
     }
     ctx.restore();
   };
-}
-
-function aurora(ctx: CanvasRenderingContext2D, time: number, width: number, ground: number) {
-  const glow = ctx.createLinearGradient(0, ground * .08, 0, ground * .53);
-  glow.addColorStop(0, '#a2a8fa00');
-  glow.addColorStop(.45, '#91ffce32');
-  glow.addColorStop(.73, '#8df5db42');
-  glow.addColorStop(1, '#7decdf00');
-  ctx.fillStyle = glow;
-  for (let ribbon = 0; ribbon < 2; ribbon++) {
-    const edge = (x: number) => (.25 + ribbon * .10 + Math.sin(x / width * 5 + time * .38 + ribbon) * .075) * ground;
-    const spacing = width / 22;
-    ctx.beginPath();
-    ctx.moveTo(0, edge(0));
-    for (let i = 1; i <= 22; i++) ctx.lineTo(i * spacing, edge(i * spacing));
-    for (let i = 22; i >= 0; i--) ctx.lineTo(i * spacing, edge(i * spacing) + ground * .095);
-    ctx.closePath();
-    ctx.fill();
-  }
 }
