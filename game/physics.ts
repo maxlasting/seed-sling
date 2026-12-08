@@ -5,25 +5,28 @@ import { GROUND, SLING, WIDTH, type Ammo, type Block, type Level, type Material 
 import { DRONE_RADIUS, targetTypes, type TargetType } from './targets';
 
 const { Bodies, Body, Composite, Engine, Events, Sleeping } = Matter;
-const MAX_PULL = 112;
+export const MAX_PULL_DISTANCE = 112;
 const LAUNCH_SCALE = 0.255;
 const SHOT_RADIUS = { seed: 20, wing: 18, stone: 23, burst: 20 };
 export const BOOST_WAVE_TICKS = 20;
-export const BLAST_WAVE_TICKS = 24;
+export const BLAST_WAVE_TICKS = 32;
+export const TRAIL_TICKS = 22;
 const materialHealth: Record<Material, number> = { wood: 27, glass: 12, rock: 51, pod: 10, bumper: Infinity };
 
 export type Point = { x: number; y: number };
 type Piece = { body: Matter.Body; hp: number; max: number } &
-  ({ kind: 'drone'; targetType: TargetType; hitAt: number } | { kind: Material; size: Pick<Block, 'w' | 'h'> });
-type Particle = Point & { vx: number; vy: number; life: number; max: number; color: string; size: number };
+  ({ kind: 'drone'; targetType: TargetType; idleOffset: number; hitAt: number; shieldAt: number } | { kind: Material; size: Pick<Block, 'w' | 'h'> });
+type ParticleKind = 'spark' | 'ember' | 'shard' | 'smoke' | 'dust';
+type Particle = Point & { kind: ParticleKind; vx: number; vy: number; life: number; max: number; color: string; size: number; angle: number; spin: number };
 type Blast = Point & { radius: number; power: number; triggerAt: number };
+export type BlastWave = Point & { radius: number; life: number };
 type Phase = 'ready' | 'flying' | 'won' | 'lost';
 export type Round = { phase: Phase; spent: readonly number[]; selected: number; remaining: number; score: number; stars: number; boost: boolean; combo: number; bestCombo: number };
 
 export function clampPull(point: Point): Point {
   const dx = Math.min(0, point.x - SLING.x);
   const dy = point.y - SLING.y;
-  const scale = Math.min(1, MAX_PULL / (Math.hypot(dx, dy) || 1));
+  const scale = Math.min(1, MAX_PULL_DISTANCE / (Math.hypot(dx, dy) || 1));
   return { x: SLING.x + dx * scale, y: SLING.y + dy * scale };
 }
 
@@ -49,14 +52,16 @@ export class GameWorld {
   readonly pieces = new Map<number, Piece>();
   readonly particles: Particle[] = [];
   readonly trail: Point[] = [];
-  readonly blastWaves: (Point & { radius: number; life: number })[] = [];
+  readonly blastWaves: BlastWave[] = [];
   readonly impactRings: (Point & { color: string; life: number; radius: number })[] = [];
   shake = 0;
   projectile: Matter.Body | null = null;
   boostWave: (Point & { life: number }) | null = null;
   activeAmmo: Ammo = 'seed';
+  trailLife = 0;
   round: Round;
   ticks = 0;
+  effectTime = 0;
   private quiet = 0;
   private crushing = false;
   private wakeAfterCollision = false;
@@ -82,7 +87,7 @@ export class GameWorld {
       const { hp: baseHp, density, bounce } = targetTypes[type];
       const hp = baseHp * level.armorScale;
       const body = Bodies.circle(x, y, radius, { friction: .7, restitution: bounce, density: density * (DRONE_RADIUS / radius) ** 2 });
-      this.add({ body, kind: 'drone', targetType: type, hp, max: hp, hitAt: -Infinity });
+      this.add({ body, kind: 'drone', targetType: type, hp, max: hp, idleOffset: (x * .047 + y * .023) % 19, hitAt: -Infinity, shieldAt: -Infinity });
     }
 
     for (let i = 0; i < 90; i++) Engine.update(this.engine, 1000 / 60);
@@ -100,8 +105,8 @@ export class GameWorld {
     piece.hp -= amount;
     const drone = piece.kind === 'drone';
     if (piece.hp > 0) {
-      if (drone && this.engine.timing.timestamp - piece.hitAt >= 180) {
-        piece.hitAt = this.engine.timing.timestamp;
+      if (drone && this.effectTime - piece.hitAt >= 180) {
+        piece.hitAt = this.effectTime;
         this.scatter(piece.body.position, targetTypes[piece.targetType].sparks, 6);
       }
       return false;
@@ -123,7 +128,15 @@ export class GameWorld {
     if (piece.kind === 'pod') {
       this.pendingBlasts.push({ ...position, radius: 154, power: 48, triggerAt: this.ticks + 8 });
     } else {
-      this.scatter(position, drone ? targetTypes[piece.targetType].sparks : piece.kind === 'wood' ? '#f5ba71' : '#bcd9ef');
+      if (drone) {
+        const { sparks, paint } = targetTypes[piece.targetType];
+        this.scatter(position, sparks, 14, 1.35);
+        this.scatter(position, paint, 8, .95, 'shard');
+        this.scatter(position, 'soot', 4, .7, 'smoke');
+      } else {
+        this.scatter(position, piece.kind === 'wood' ? '#e4a158' : '#bcd9ef', 9, .9, 'shard');
+        this.scatter(position, 'dust', 4, .65, 'dust');
+      }
       this.sound(drone ? 'down' : piece.kind === 'glass' ? 'glass' : 'break');
       this.shake = Math.max(this.shake, drone ? 4 : 1.75);
       if (drone && piece.targetType === 'commander') {
@@ -170,7 +183,11 @@ export class GameWorld {
           damage = impact * (this.activeAmmo === 'stone' ? 2.65 : this.boosted ? 2.3 : 1.95);
           if (piece.kind === 'drone' && this.activeAmmo !== 'stone') {
             if (piece.targetType === 'armor' || piece.targetType === 'commander') damage *= .78;
-            if (piece.targetType === 'guard' && hitsShield(piece.body, otherBody)) damage *= .38;
+            if (piece.targetType === 'guard' && hitsShield(piece.body, otherBody)) {
+              damage *= .38;
+              piece.shieldAt = this.effectTime;
+              this.scatter(piece.body.position, '#ffe7a8', 9, 1.2);
+            }
           }
         } else if (piece.kind === 'drone') {
           const landing = downward > .55 && piece.body.velocity.y > 3;
@@ -238,6 +255,7 @@ export class GameWorld {
     this.boostWave = null;
     this.boosted = false;
     this.trail.length = 0;
+    this.trailLife = 0;
     this.round.spent = [...this.round.spent, this.round.selected];
     this.round.phase = 'flying';
     this.round.boost = this.activeAmmo === 'wing';
@@ -255,7 +273,7 @@ export class GameWorld {
     Body.setVelocity(this.projectile, { x: Math.max(13, x * 1.6), y: y * .55 });
     const position = this.projectile.position;
     this.boostWave = { ...position, life: BOOST_WAVE_TICKS };
-    this.scatter(position, '#baf6f1');
+    this.scatter(position, '#baf6f1', 17, 1.3);
     this.round.boost = false;
     this.boosted = true;
     this.sound('boost');
@@ -263,10 +281,14 @@ export class GameWorld {
   }
 
   private detonate({ x, y, radius, power }: Blast) {
-    this.blastWaves.push({ x, y, radius, life: BLAST_WAVE_TICKS });
+    const center = { x, y };
+    this.blastWaves.push({ ...center, radius, life: BLAST_WAVE_TICKS });
     this.shake = Math.min(12, this.shake + 8);
-    this.scatter({ x, y }, '#ff982f', 30, 2.15);
-    this.scatter({ x, y }, '#fff2b4', 16, 1.5);
+    this.scatter(center, 'soot', 9, 1.1, 'smoke');
+    this.scatter(center, 'dust', 8, 1.4, 'dust');
+    this.scatter(center, '#ff852e', 24, 1.45, 'ember');
+    this.scatter(center, '#fff2b4', 19, 2.3);
+    this.scatter(center, '#e6a267', 10, 1.6, 'shard');
     this.sound('blast');
 
     for (const piece of this.pieces.values()) {
@@ -292,6 +314,7 @@ export class GameWorld {
   }
 
   step() {
+    this.effectTime += 1000 / 60;
     if (this.round.phase === 'flying') {
       this.crushing = false;
       Engine.update(this.engine, 1000 / 60);
@@ -334,6 +357,7 @@ export class GameWorld {
       if (shot && this.ticks % trailStep === 0 && shot.speed > 2) {
         this.trail.push({ ...shot.position });
         if (this.trail.length > 22) this.trail.shift();
+        this.trailLife = TRAIL_TICKS;
       }
       const moving = this.crushing || [...this.pieces.values()].some(({ body }) => body.speed > .65 || Math.abs(body.angularSpeed) > .045);
       this.quiet = moving ? 0 : this.quiet + 1;
@@ -357,6 +381,7 @@ export class GameWorld {
     }
 
     if (this.boostWave && --this.boostWave.life <= 0) this.boostWave = null;
+    if (this.trailLife > 0 && --this.trailLife === 0) this.trail.length = 0;
     this.shake = Math.max(0, this.shake - .65);
     for (let i = this.blastWaves.length - 1; i >= 0; i--) {
       if (--this.blastWaves[i].life <= 0) this.blastWaves.splice(i, 1);
@@ -368,7 +393,14 @@ export class GameWorld {
       const particle = this.particles[i];
       particle.x += particle.vx;
       particle.y += particle.vy;
-      particle.vy += .17;
+      particle.angle += particle.spin;
+      if (particle.kind === 'smoke' || particle.kind === 'dust') {
+        particle.vx *= .94;
+        particle.vy += particle.kind === 'smoke' ? -.012 : .006;
+      } else {
+        particle.vx *= particle.kind === 'ember' ? .965 : .986;
+        particle.vy += particle.kind === 'shard' ? .27 : .15;
+      }
       if (--particle.life <= 0) this.particles.splice(i, 1);
     }
   }
@@ -385,13 +417,19 @@ export class GameWorld {
     this.emit();
   }
 
-  private scatter(point: Point, color: string, count = 12, force = 1) {
+  private scatter(point: Point, color: string, count = 12, force = 1, kind: ParticleKind = 'spark') {
     const available = Math.min(count, 220 - this.particles.length);
+    const cloud = kind === 'smoke' || kind === 'dust';
+    const phase = Math.random() * Math.PI * 2;
     for (let i = 0; i < available; i++) {
-      const angle = i / available * Math.PI * 2;
-      const speed = (1.5 + Math.random() * 5) * force;
-      const life = 22 + Math.random() * 19;
-      this.particles.push({ ...point, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 2, life, max: life, color, size: 2 + Math.random() * 5 });
+      const angle = phase + (i + Math.random() * .65) / available * Math.PI * 2;
+      const speed = (1.5 + Math.random() * (cloud ? 3 : 6)) * force;
+      const life = (cloud ? 40 : 19) + Math.random() * (cloud ? 28 : 22);
+      this.particles.push({
+        ...point, kind, color, life, max: life, angle, spin: (Math.random() - .5) * .5,
+        vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed * (cloud ? .45 : 1) - (cloud ? 1.1 : 2),
+        size: cloud ? 10 + Math.random() * 16 : 1.8 + Math.random() * (kind === 'shard' ? 6.5 : 3.5),
+      });
     }
   }
 

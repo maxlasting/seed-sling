@@ -102,22 +102,27 @@ export class GameAudio {
   private playBlast(context: AudioContext, output: GainNode) {
     if (!this.blastBuffer) {
       const rate = context.sampleRate;
-      this.blastBuffer = context.createBuffer(1, Math.ceil(rate * .34), rate);
+      this.blastBuffer = context.createBuffer(1, Math.ceil(rate * .50), rate);
       const samples = this.blastBuffer.getChannelData(0);
       const smoothing = 1 - Math.exp(-2 * Math.PI * 430 / rate);
       let rumble = 0;
+      let hiss = 0;
       let phase = 0;
       for (let i = 0; i < samples.length; i++) {
         const time = i / rate;
         const noise = Math.random() * 2 - 1;
         rumble += (noise - rumble) * smoothing;
-        phase += 2 * Math.PI * (48 + 105 * Math.exp(-time * 22)) / rate;
+        hiss += (noise - hiss) * .24;
+        phase += 2 * Math.PI * (40 + 117 * Math.exp(-time * 25)) / rate;
         const attack = Math.min(time / .002, 1);
+        const tail = Math.min(1, Math.max(0, (.5 - time) / .06));
+        const grit = (1 + Math.cos(time * 163) * Math.sin(time * 397)) * Math.exp(-time * 11);
         samples[i] = attack * (
-          noise * .26 * Math.exp(-time * 42) +
-          rumble * .55 * Math.exp(-time * 12) +
-          Math.sin(phase) * .25 * Math.exp(-time * 16)
-        );
+          noise * .27 * Math.exp(-time * 51) +
+          rumble * .54 * Math.exp(-time * 9) +
+          Math.sin(phase) * .30 * Math.exp(-time * 11) +
+          hiss * .092 * grit
+        ) * tail;
       }
     }
     const source = context.createBufferSource();

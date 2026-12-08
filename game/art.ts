@@ -1,6 +1,6 @@
 import { DRONE_RADIUS, targetTypes, type TargetType } from './targets';
 import { chapters, GROUND, SLING, WIDTH, type Ammo } from './levels';
-import { BLAST_WAVE_TICKS, BOOST_WAVE_TICKS, launchVelocity, type GameWorld, type Point } from './physics';
+import { BLAST_WAVE_TICKS, BOOST_WAVE_TICKS, MAX_PULL_DISTANCE, TRAIL_TICKS, launchVelocity, type GameWorld, type Point } from './physics';
 
 type Ink = CanvasRenderingContext2D;
 const blockPalette = {
@@ -10,6 +10,8 @@ const blockPalette = {
   pod: ['#75342e', '#ef8449', '#ffe188'],
   bumper: ['#285057', '#55b4bc', '#b2fcf0'],
 };
+const ammoLight = { seed: '#ffdb8b', wing: '#9af8ed', stone: '#d8c8ff', burst: '#ff9c67' };
+const TAU = Math.PI * 2;
 
 function ellipse(ctx: Ink, x: number, y: number, w: number, h: number, color: string | CanvasGradient) {
   ctx.fillStyle = color;
@@ -91,23 +93,6 @@ export function drawScenery(ctx: Ink, layout: {
     const y = ground + 4 + grain() * Math.max(0, height - ground - 4);
     ellipse(ctx, x, y, 1 + grain() * 5, .3 + grain() * 1.3, i % 3 ? '#b6be942e' : '#0d161585');
   }
-  for (let i = 0; i < 95; i++) {
-    const x = grain() * width;
-    const lean = grain() * 7 - 3.5;
-    line(ctx, [{ x, y: ground + 1 }, { x: x + lean, y: ground - 1 - grain() * 6 }], i % 3 ? '#91a46b72' : '#c9d9959c', 1);
-  }
-}
-
-export function drawMotes(ctx: Ink, seconds: number, width: number, height: number, ground: number) {
-  ctx.fillStyle = '#ffe2a7';
-  for (let i = 0; i < 24; i++) {
-    const x = ((i * .618034 + seconds * (.009 + i % 3 * .005)) % 1) * width;
-    const y = ground * (.33 + (i * .379 % 1) * .66) + Math.sin(seconds + i) * height * .015;
-    ctx.globalAlpha = .09 + (1 + Math.cos(seconds * 1.1 + i * 2)) * .19;
-    const size = i % 5 === 0 ? 2 : 1;
-    ctx.fillRect(x, y, size, size);
-  }
-  ctx.globalAlpha = 1;
 }
 
 function paintAmmo(ctx: Ink, ammo: Ammo) {
@@ -184,19 +169,6 @@ function paintDrone(ctx: Ink, type: TargetType, health: number, hit: boolean) {
     for (const x of [-16, 16]) ellipse(ctx, x, 1, 5, 10, '#f0b56d');
     line(ctx, [{ x: -8, y: -14 }, { x: 8, y: -14 }], '#edbd86', 3);
   }
-  const eye = hit || health < .45 ? '#ffb474' : '#b6fff2';
-  ellipse(ctx, -5, -1, 4.4, 5.5, eye + '42');
-  ellipse(ctx, -5, -1, 2.4, 3.7, eye);
-  if (health >= .45) {
-    ellipse(ctx, 5, -1, 4.4, 5.5, eye + '42');
-    ellipse(ctx, 5, -1, 2.4, 3.7, eye);
-  } else {
-    line(ctx, [{ x: 3, y: -3 }, { x: 8, y: 2 }], eye, 1.6);
-    line(ctx, [{ x: 8, y: -3 }, { x: 3, y: 2 }], eye, 1.6);
-  }
-  line(ctx, [{ x: 4, y: -17 }, { x: health < .45 ? 14 : 9, y: -23 }], '#273b42', 3);
-  ellipse(ctx, health < .45 ? 14 : 9, -23, 3, 3, health < 1 ? '#ffac74' : '#f4df87');
-
   if (health < 1) {
     line(ctx, [{ x: -18, y: 4 }, { x: -13, y: 7 }, { x: -15, y: 10 }, { x: -10, y: 14 }], '#273b42', 2);
     if (health < .45) line(ctx, [{ x: 17, y: 4 }, { x: 12, y: 7 }, { x: 14, y: 13 }], '#273b42', 2);
@@ -224,10 +196,60 @@ function drawAmmo(ctx: Ink, x: number, y: number, ammo: Ammo, size: number) {
   ctx.drawImage(sprite(ammo, ink => paintAmmo(ink, ammo)), x - radius, y - radius, radius * 2, radius * 2);
 }
 
-function drawDrone(ctx: Ink, type: TargetType, health: number, hit: boolean) {
+function drawDrone(ctx: Ink, type: TargetType, health: number, pose: {
+  time: number; offset: number; target: Point | null; hit: number; shield: number; speed: number; reducedMotion: boolean;
+}) {
+  const { offset, target, hit, shield, speed, reducedMotion } = pose;
+  const time = pose.time + offset;
   const wear = health < .45 ? .4 : health < 1 ? .7 : 1;
-  ctx.drawImage(sprite(`${type}:${wear}:${hit}`, ink => paintDrone(ink, type, wear, hit)),
+  const color = targetTypes[type].sparks;
+  const pulse = (1 + Math.sin(time * (type === 'commander' ? 7 : 4))) / 2;
+  const recovering = Math.max(0, 1 - hit / 245);
+  const squash = type === 'spring' ? .065 : type === 'heavy' ? .016 : .035;
+  const alert = target !== null;
+  if (!reducedMotion) {
+    ctx.translate(0, -pulse * (type === 'spring' ? 2.4 : 1.15));
+    const jolt = recovering > 0 ? Math.sin(hit / 19) * recovering * .13 : 0;
+    ctx.rotate(Math.sin(time * 3) * .042 + jolt);
+    ctx.scale(1 + recovering * .10 - pulse * squash, 1 - recovering * .14 + pulse * squash);
+  }
+  const flashing = hit < 95;
+  ctx.drawImage(sprite(`${type}:${wear}:${flashing}`, ink => paintDrone(ink, type, wear, flashing)),
     -SPRITE_RADIUS, -SPRITE_RADIUS, SPRITE_RADIUS * 2, SPRITE_RADIUS * 2);
+
+  const eye = flashing || health < .45 ? '#ffb474' : alert ? '#fff2ab' : '#b6fff2';
+  const glance = reducedMotion ? 0 : target ? Math.max(-3.8, Math.min(3.8, target.x / 24)) : Math.sin(time * 2.2) * 2.3;
+  const glanceY = target && !reducedMotion ? Math.max(-2.2, Math.min(2.2, target.y / 29)) : 0;
+  const blinking = !reducedMotion && !alert && time % 3.7 < .14;
+  for (const x of health < .45 ? [-5] : [-5, 5]) {
+    ellipse(ctx, x + glance, -1 + glanceY, 4.3, blinking ? 1.3 : 5, eye + '52');
+    ellipse(ctx, x + glance, -1 + glanceY, 2.35, blinking ? .65 : alert ? 3.05 : 3.65, eye);
+  }
+  if (health < .45) {
+    line(ctx, [{ x: 3, y: -3 }, { x: 8, y: 2 }], eye, 1.6);
+    line(ctx, [{ x: 8, y: -3 }, { x: 3, y: 2 }], eye, 1.6);
+  }
+  const antennaX = (health < .45 ? 14 : 9) + (reducedMotion ? 0 : Math.sin(time * 5) * (1.4 + Math.min(3, speed * .25)));
+  line(ctx, [{ x: 4, y: -17 }, { x: antennaX, y: -23 }], '#273b42', 3);
+  ellipse(ctx, antennaX, -23, 2.8, 2.8, health < 1 ? '#ffac74' : color);
+  if (!reducedMotion) {
+    ellipse(ctx, antennaX, -23, 4.2 + pulse * 2.1, 4.2 + pulse * 2.1, color + '4c');
+    if (type === 'commander') effectRing(ctx, antennaX, -23, 5 + pulse * 7, .48 * (1 - pulse), 1.5, color);
+    if (type === 'armor' || type === 'heavy') {
+      ellipse(ctx, -15, 8, 2.6, 1.35, color + (pulse > .48 ? 'ee' : '70'));
+      ellipse(ctx, 15, 8, 2.6, 1.35, color + (pulse > .48 ? 'ee' : '70'));
+    }
+  }
+  if (shield < 220) {
+    ctx.save();
+    ctx.globalAlpha = (1 - shield / 220) * .9;
+    ctx.strokeStyle = '#fff2af';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 24, Math.PI * .71, Math.PI * 1.31);
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 function effectRing(ctx: Ink, x: number, y: number, radius: number, opacity: number, width: number, color = '#a8fff4') {
@@ -241,19 +263,112 @@ function effectRing(ctx: Ink, x: number, y: number, radius: number, opacity: num
   ctx.restore();
 }
 
-export function drawWorld(ctx: Ink, world: GameWorld, pull: Point | null, shotPosition: Point | null,
-    swap: { outgoing: Ammo; progress: number } | null, standalone: boolean, reducedMotion: boolean, goldTrail: boolean) {
+function drawCloud(ctx: Ink, x: number, y: number, radius: number, color: string) {
+  const puff = sprite(color, ink => {
+    for (const [dx, dy, size] of [[-9, 4, 17], [0, -6, 21], [10, 3, 16], [1, 8, 18]]) {
+      const gradient = ink.createRadialGradient(dx, dy, 0, dx, dy, size);
+      gradient.addColorStop(0, color === 'soot' ? '#3b3946a8' : '#d2a77c8a');
+      gradient.addColorStop(.60, color === 'soot' ? '#55535a69' : '#ad815a57');
+      gradient.addColorStop(1, color === 'soot' ? '#55535a00' : '#ad815a00');
+      ellipse(ink, dx, dy, size, size, gradient);
+    }
+  });
+  ctx.drawImage(puff, x - radius, y - radius, radius * 2, radius * 2);
+}
+
+function drawCombatEffects(ctx: Ink, world: GameWorld, reducedMotion: boolean) {
+  ctx.save();
+  if (!reducedMotion) {
+    for (const p of world.particles) {
+      if (p.kind !== 'smoke' && p.kind !== 'dust') continue;
+      const age = 1 - p.life / p.max;
+      ctx.globalAlpha = Math.min(1, age * 6, (1 - age) * 1.8) * (p.kind === 'smoke' ? .68 : .62);
+      drawCloud(ctx, p.x, Math.min(GROUND - 2, p.y), p.size * (.44 + 1.85 * age), p.color);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  for (const { x, y, radius, life } of world.blastWaves) {
+    const remaining = life / BLAST_WAVE_TICKS;
+    const age = 1 - remaining;
+    const spread = Math.max(12, radius * (1 - remaining ** 2.6));
+    if (reducedMotion) {
+      effectRing(ctx, x, y, radius * .42, remaining * .78, 3.5, '#ffce78');
+      continue;
+    }
+    const heat = Math.max(0, 1 - age * 2.5);
+    if (heat > 0) {
+      const glowRadius = radius * (.27 + age * .99);
+      const flash = ctx.createRadialGradient(x, y, 0, x, y, glowRadius);
+      flash.addColorStop(0, '#fffbe7');
+      flash.addColorStop(.25, '#fff0a8');
+      flash.addColorStop(.58, '#f7a13ddd');
+      flash.addColorStop(1, '#ff6c2400');
+      ctx.globalAlpha = heat * .92;
+      ellipse(ctx, x, y, glowRadius, glowRadius, flash);
+      ctx.globalAlpha = 1;
+    }
+    effectRing(ctx, x, y, spread, remaining ** 1.5 * .78, 2 + remaining * 4, '#ffc478');
+    effectRing(ctx, x, y, Math.max(8, spread * .58), remaining ** 2 * .76, 1.6 + remaining, '#fff5c3');
+    ctx.globalAlpha = remaining ** 1.9 * .77;
+    const phase = (x + y) * .1;
+    for (let i = 0; i < 9; i++) {
+      const angle = i * TAU / 9 + phase;
+      const start = spread * (.59 + (i % 3) * .11);
+      const end = start + radius * (.10 + i % 3 * .065) * remaining;
+      line(ctx, [
+        { x: x + Math.cos(angle) * start, y: y + Math.sin(angle) * start },
+        { x: x + Math.cos(angle) * end, y: y + Math.sin(angle) * end },
+      ], i % 2 ? '#ff9d4e' : '#fff0af', 2.25 * remaining);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  for (const { x, y, color, life, radius } of world.impactRings) {
+    const remaining = life / 15;
+    const spread = reducedMotion ? radius * .65 : radius * (1 - remaining ** 2);
+    effectRing(ctx, x, y, Math.max(14, spread), remaining, 3, color);
+  }
+  for (const [i, p] of world.particles.entries()) {
+    if (p.kind === 'smoke' || p.kind === 'dust' || (reducedMotion && i % 4 !== 0)) continue;
+    const remaining = p.life / p.max;
+    ctx.globalAlpha = remaining;
+    if (p.kind === 'shard' && !reducedMotion) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.angle);
+      shape(ctx, p.color, path => {
+        path.moveTo(-p.size * .7, -p.size * .35);
+        path.lineTo(p.size * .8, -p.size * .21);
+        path.lineTo(p.size * .33, p.size * .52);
+        path.lineTo(-p.size * .38, p.size * .41);
+      });
+      ctx.restore();
+    } else if (!reducedMotion && (p.kind === 'ember' || Math.abs(p.vx) + Math.abs(p.vy) > 4)) {
+      const streak = p.kind === 'ember' ? 2.7 : 1.8;
+      line(ctx, [p, { x: p.x - p.vx * streak, y: p.y - p.vy * streak }], p.color, p.size * (.27 + remaining * .28));
+      if (p.kind === 'ember') ellipse(ctx, p.x, p.y, p.size * .48, p.size * .48, '#ffce7e');
+    } else {
+      ellipse(ctx, p.x, p.y, p.size * .55, p.size * .55, p.color);
+    }
+  }
+  ctx.restore();
+}
+
+export function drawWorld(ctx: Ink, world: GameWorld, pull: Point | null, shotPosition: Point | null, options: {
+  swap: { outgoing: Ammo; progress: number } | null; standalone: boolean; reducedMotion: boolean; goldTrail: boolean; seconds: number;
+}) {
+  const { swap, standalone, reducedMotion, goldTrail, seconds } = options;
   const { round } = world;
 
-  const wingTrail = standalone && world.activeAmmo === 'wing';
-  const trailColor = goldTrail ? '#ffd474' : wingTrail ? '#96fff2dd' : '#fffbdf75';
-  const trailRadius = goldTrail ? 5 : wingTrail ? 3.5 : 3;
+  const trailColor = goldTrail ? '#ffd474' : ammoLight[world.activeAmmo];
+  const trailRadius = goldTrail ? 5 : world.activeAmmo === 'stone' ? 4.5 : 3.5;
   for (let i = 0; i < world.trail.length; i++) {
     const { x, y } = world.trail[i];
     const age = (i + 1) / world.trail.length;
-    ctx.globalAlpha = age * .8;
+    ctx.globalAlpha = age * age * .8 * world.trailLife / TRAIL_TICKS;
     ellipse(ctx, x, y, trailRadius * age, trailRadius * age, trailColor);
-    if (goldTrail && i % 3 === 0 && age > .35) {
+    if (goldTrail && !reducedMotion && i % 3 === 0 && age > .35) {
       line(ctx, [{ x: x - 6 * age, y }, { x: x + 6 * age, y }], '#fff3c2', 1.5);
       line(ctx, [{ x, y: y - 6 * age }, { x, y: y + 6 * age }], '#fff3c2', 1.5);
     }
@@ -284,7 +399,15 @@ export function drawWorld(ctx: Ink, world: GameWorld, pull: Point | null, shotPo
     ctx.rotate(angle);
     if (kind === 'drone') {
       ctx.scale(droneScale, droneScale);
-      drawDrone(ctx, piece.targetType, hp / max, world.engine.timing.timestamp - piece.hitAt < 100);
+      const threat = shotPosition ?? (pull && SLING);
+      const dx = threat ? threat.x - x : Infinity;
+      const dy = threat ? threat.y - y : Infinity;
+      const watching = Math.hypot(dx, dy) < (pull ? WIDTH : 490);
+      const target = watching ? { x: dx * Math.cos(angle) + dy * Math.sin(angle), y: dy * Math.cos(angle) - dx * Math.sin(angle) } : null;
+      drawDrone(ctx, piece.targetType, hp / max, {
+        time: seconds, offset: piece.idleOffset, target, hit: world.effectTime - piece.hitAt,
+        shield: world.effectTime - piece.shieldAt, speed: body.speed, reducedMotion,
+      });
     } else {
       const { w, h } = piece.size;
       const palette = blockPalette[kind];
@@ -319,6 +442,15 @@ export function drawWorld(ctx: Ink, world: GameWorld, pull: Point | null, shotPo
     }
     ctx.restore();
     if (kind === 'drone' && hp < max) {
+      if (hp / max < .45 && !reducedMotion) {
+        for (let i = 0; i < 3; i++) {
+          const age = (seconds * 1.85 + piece.idleOffset + i / 3) % 1;
+          ctx.globalAlpha = Math.sin(age * Math.PI) * .46;
+          drawCloud(ctx, x + Math.sin(age * 5 + i) * age * 8 * droneScale,
+            y - (19 + age * 25) * droneScale, (4 + age * 11) * droneScale, 'soot');
+        }
+        ctx.globalAlpha = 1;
+      }
       ctx.fillStyle = '#263b40';
       ctx.fillRect(x - 17 * droneScale, y - 34 * droneScale, 34 * droneScale, 5);
       ctx.fillStyle = hp / max < .45 ? '#ff956f' : '#ffe18b';
@@ -327,8 +459,12 @@ export function drawWorld(ctx: Ink, world: GameWorld, pull: Point | null, shotPo
   }
 
   const pouch = pull ?? SLING;
-  const back = standalone ? { x: 184, y: 341 } : { x: 173, y: 357 };
-  const front = standalone ? { x: 131, y: 348 } : { x: 142, y: 361 };
+  const tension = pull ? Math.min(1, Math.hypot(pull.x - SLING.x, pull.y - SLING.y) / MAX_PULL_DISTANCE) : 0;
+  const recoil = !reducedMotion && round.phase === 'flying' && world.ticks < 16
+    ? Math.sin(world.ticks * .72) * (1 - world.ticks / 16) * 11 : 0;
+  const flex = recoil - tension * 4;
+  const back = standalone ? { x: 184 + flex, y: 341 } : { x: 173 + flex, y: 357 };
+  const front = standalone ? { x: 131 + flex, y: 348 } : { x: 142 + flex, y: 361 };
   const bend = standalone ? { x: 139, y: 385 } : { x: 148, y: 390 };
   const base = { x: 154, y: 461 };
   const joint = { x: 156, y: 406 };
@@ -339,7 +475,7 @@ export function drawWorld(ctx: Ink, world: GameWorld, pull: Point | null, shotPo
   line(ctx, [base, joint, back], '#71482e', 16 * wood);
   line(ctx, [{ x: 151, y: 457 }, { x: 153, y: 406 }, { x: back.x - 4 * wood, y: back.y + 5 }], '#b97744', 6 * wood);
   if (round.phase === 'ready') {
-    line(ctx, [back, pouch], '#744334', 7 * wood);
+    line(ctx, [back, pouch], '#744334', (7 - tension * 2) * wood);
     const ammo = world.level.ammo[round.selected];
     if (swap) {
       const t = swap.progress;
@@ -369,7 +505,9 @@ export function drawWorld(ctx: Ink, world: GameWorld, pull: Point | null, shotPo
   }
   if (round.phase === 'ready') {
     line(ctx, [front, pouch], '#442a21', 6 * wood);
-    line(ctx, [front, pouch], '#e1a452', 3 * wood);
+    line(ctx, [front, pouch], tension > .8 ? '#ffe3a1' : '#e1a452', (3 - tension * .85) * wood);
+  } else if (recoil) {
+    line(ctx, [front, { x: SLING.x + recoil * 2, y: SLING.y + recoil }, back], '#f2be71', 3 * wood);
   }
   if (standalone && world.boostWave && !reducedMotion) {
     const { x, y, life } = world.boostWave;
@@ -388,34 +526,5 @@ export function drawWorld(ctx: Ink, world: GameWorld, pull: Point | null, shotPo
     }
     drawAmmo(ctx, x, y, world.activeAmmo, seedSize);
   }
-  for (const { x, y, radius, life } of world.blastWaves) {
-    const remaining = life / BLAST_WAVE_TICKS;
-    const spread = reducedMotion ? radius * .36 : radius * (1 - remaining ** 2);
-    effectRing(ctx, x, y, Math.max(14, spread), remaining, 3.5, '#ffce78');
-    if (!reducedMotion) {
-      const glowRadius = Math.max(12, radius * (.32 + (1 - remaining) * .62));
-      const flash = ctx.createRadialGradient(x, y, 0, x, y, glowRadius);
-      const light = Math.round(112 * remaining ** 2).toString(16).padStart(2, '0');
-      flash.addColorStop(0, '#fff4c4' + light);
-      flash.addColorStop(.36, '#ff962e' + light);
-      flash.addColorStop(1, '#ff872800');
-      ellipse(ctx, x, y, glowRadius, glowRadius, flash);
-      effectRing(ctx, x, y, Math.max(8, spread * .65), remaining * .6, 2, '#fff2b4');
-    }
-  }
-  for (const { x, y, color, life, radius } of world.impactRings) {
-    const remaining = life / 15;
-    const spread = reducedMotion ? radius * .65 : radius * (1 - remaining ** 2);
-    effectRing(ctx, x, y, Math.max(14, spread), remaining, 3, color);
-  }
-  for (const p of world.particles) {
-    ctx.globalAlpha = p.life / p.max;
-    ctx.fillStyle = p.color;
-    if (!reducedMotion && Math.abs(p.vx) + Math.abs(p.vy) > 4) {
-      line(ctx, [p, { x: p.x - p.vx * 1.5, y: p.y - p.vy * 1.5 }], p.color, p.size * .48);
-    } else {
-      ctx.fillRect(p.x, p.y, p.size, p.size);
-    }
-  }
-  ctx.globalAlpha = 1;
+  drawCombatEffects(ctx, world, reducedMotion);
 }

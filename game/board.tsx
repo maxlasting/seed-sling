@@ -1,5 +1,6 @@
 import { useEffect, useImperativeHandle, useRef, type PointerEvent, type Ref } from 'react';
-import { drawMotes, drawScenery, drawWorld } from './art';
+import { drawScenery, drawWorld } from './art';
+import { createAtmosphere } from './atmosphere';
 import { chapterLandscape } from './scenery';
 import styles from './seed-sling.module.css';
 import type { GameAudio } from './audio';
@@ -7,7 +8,7 @@ import { GROUND, HEIGHT, SLING, WIDTH, type Ammo, type Level } from './levels';
 import { GameWorld, clampPull, type Point, type Round } from './physics';
 
 const STEP = 1000 / 60;
-const SKY_STEP = 1000 / 24;
+const IDLE_FRAME = 1000 / 30;
 const SWAP_DURATION = 240;
 
 export type BoardControls = { selectAmmo: (index: number) => void };
@@ -76,6 +77,7 @@ export function Board({ ref, level, audio, onRound, boostSignal, paused, standal
       ...level.targets.map(target => target.x + target.radius),
     );
     const image = chapterLandscape(level.chapter);
+    const drawAtmosphere = createAtmosphere(level.chapter);
     const sceneryInk = sceneryContext;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let ready = false;
@@ -141,26 +143,31 @@ export function Board({ ref, level, audio, onRound, boostSignal, paused, standal
     }
     resize();
     image.addEventListener('load', paintScenery);
+    const markMotionChange = () => { needsPaint = true; };
+    reducedMotion.addEventListener('change', markMotionChange);
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(element);
 
     let lastTime = performance.now();
     let elapsed = 0;
     let frame = 0;
-    let skyTime = 0;
-    let previousSkyFrame = 0;
+    let sceneTime = 0;
+    let previousIdleFrame = -1;
     let previousPull: Point | null = null;
     let previousAmmo = -1;
     let previousShot: Point | null = null;
     function render(now: number) {
-      const delta = Math.min(STEP * 4, now - lastTime);
+      const delta = Math.max(0, Math.min(STEP * 4, now - lastTime));
       elapsed += delta;
       lastTime = now;
-      if (standalone && !pause.current && !reducedMotion.matches) skyTime += delta;
-      const skyFrame = Math.floor(skyTime / SKY_STEP);
-      const active = game.round.phase === 'flying' || game.particles.length > 0 || game.boostWave !== null || game.blastWaves.length > 0 || game.impactRings.length > 0;
+      const paused = pause.current || document.hidden;
+      const reduce = reducedMotion.matches;
+      if (!paused && !reduce) sceneTime += delta;
+      const idleFrame = Math.floor(sceneTime / IDLE_FRAME);
+      const active = game.round.phase === 'flying' || game.particles.length > 0 || game.boostWave !== null ||
+        game.blastWaves.length > 0 || game.impactRings.length > 0 || game.trailLife > 0 || game.shake > 0;
       while (elapsed >= STEP) {
-        if (!pause.current && active) {
+        if (!paused && active) {
           previousShot = game.projectile ? { ...game.projectile.position } : null;
           game.step();
         }
@@ -168,34 +175,34 @@ export function Board({ ref, level, audio, onRound, boostSignal, paused, standal
       }
       const transition = swap.current;
       const progress = transition ? Math.max(0, (now - transition.startedAt) / SWAP_DURATION) : 1;
-      const animating = transition && progress < 1 && !pause.current && !pull.current && game.round.phase === 'ready';
+      const animating = transition && progress < 1 && !paused && !reduce && !pull.current && game.round.phase === 'ready';
       if (transition && !animating) swap.current = null;
-      if (ready && (needsPaint || (!pause.current && active) || transition || skyFrame !== previousSkyFrame ||
+      if (ready && (needsPaint || (!paused && active) || transition || idleFrame !== previousIdleFrame ||
         previousPull !== pull.current || previousAmmo !== game.round.selected)) {
+        const { x, y, scale } = view.current;
         ctx.save();
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.clearRect(0, 0, element.width, element.height);
-        if (standalone && !reducedMotion.matches) {
-          ctx.scale(lastRatio, lastRatio);
-          const { y, scale } = view.current;
-          drawMotes(ctx, skyFrame * SKY_STEP / 1000, lastWidth, lastHeight, y + GROUND * scale);
-        }
+        ctx.setTransform(lastRatio, 0, 0, lastRatio, 0, 0);
+        ctx.clearRect(0, 0, element.width / lastRatio, element.height / lastRatio);
+        drawAtmosphere(ctx, { width: lastWidth, ground: y + GROUND * scale, originX: x, scale }, sceneTime / 1000, reduce, game.blastWaves);
         ctx.restore();
         ctx.save();
-        if (!reducedMotion.matches && game.round.phase !== 'ready' && game.shake > 0) {
-          ctx.translate(Math.sin(now * .085) * game.shake, Math.cos(now * .11) * game.shake * .55);
+        if (!reduce && game.round.phase !== 'ready' && game.shake > 0) {
+          ctx.translate(Math.sin(sceneTime * .085) * game.shake, Math.cos(sceneTime * .11) * game.shake * .55);
         }
         const shot = game.projectile?.position ?? null;
         const blend = elapsed / STEP;
-        const shotPosition = shot && previousShot && game.ticks > 0 && !pause.current ? {
+        const shotPosition = shot && previousShot && game.ticks > 0 && !paused ? {
           x: previousShot.x + (shot.x - previousShot.x) * blend,
           y: previousShot.y + (shot.y - previousShot.y) * blend,
         } : shot;
-        drawWorld(ctx, game, pull.current, shotPosition, animating ? { outgoing: transition.outgoing, progress } : null, standalone, reducedMotion.matches, golden.current);
+        drawWorld(ctx, game, pull.current, shotPosition, {
+          swap: animating ? { outgoing: transition.outgoing, progress } : null,
+          standalone, reducedMotion: reduce, goldTrail: golden.current, seconds: sceneTime / 1000,
+        });
         ctx.restore();
         previousPull = pull.current;
         previousAmmo = game.round.selected;
-        previousSkyFrame = skyFrame;
+        previousIdleFrame = idleFrame;
         needsPaint = false;
       }
       frame = requestAnimationFrame(render);
@@ -205,6 +212,7 @@ export function Board({ ref, level, audio, onRound, boostSignal, paused, standal
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
       image.removeEventListener('load', paintScenery);
+      reducedMotion.removeEventListener('change', markMotionChange);
       background.width = background.height = 1;
       element.width = element.height = 1;
       game.dispose();
