@@ -38,6 +38,7 @@ export function loadProgress(): Progress {
 
 export function clearProgress() {
   try {
+    localStorage.removeItem(UNLOCK_KEY);
     localStorage.removeItem(KEY);
     return true;
   } catch {

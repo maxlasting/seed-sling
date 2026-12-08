@@ -181,12 +181,13 @@ export default function SeedSling({ icon, standalone = false }: {
   }
 
   function startNewGame() {
-    if (!clearProgress()) {
+    if (!clearProgress() && canContinue) {
       setOverwriteFailed(true);
       return;
     }
     rewardShown.current = false;
     setProgress({});
+    setAllUnlocked(false);
     setLevelBadgeTaps(0);
     setEntered(true);
     choose(1);
@@ -352,7 +353,7 @@ export default function SeedSling({ icon, standalone = false }: {
         </div>
         <div className={styles.entryMenu}>
           {canContinue && <p className={styles.entryProgress}>{chapterName(level.chapter)} <span aria-hidden="true">·</span> {levelLabel(id)}</p>}
-          <button type="button" className={styles.entryPrimary} autoFocus onClick={enter}>
+          <button type="button" className={styles.entryPrimary} autoFocus onClick={canContinue ? enter : startNewGame}>
             {canContinue ? t('继续游戏', 'Continue') : t('开始新游戏', 'New Game')}
             {canContinue ? <span className={styles.entryArrow} aria-hidden="true">→</span> : <Icon name="retry" />}
           </button>
