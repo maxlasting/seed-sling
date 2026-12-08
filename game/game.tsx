@@ -15,6 +15,7 @@ import {
 
 
 const soundPreference = 'seed-sling:sound';
+const UNLOCK_MENU_TAPS = 5;
 type Panel = 'start' | 'overwrite' | 'map' | 'help' | 'settings' | 'reward';
 
 export default function SeedSling({ icon, standalone = false }: {
@@ -48,6 +49,7 @@ export default function SeedSling({ icon, standalone = false }: {
   const [progress, setProgress] = useState<Progress>({});
   const [overwriteFailed, setOverwriteFailed] = useState(false);
   const [allUnlocked, setAllUnlocked] = useState(false);
+  const [levelBadgeTaps, setLevelBadgeTaps] = useState(0);
   const [entered, setEntered] = useState(false);
   const [panel, setPanel] = useState<Panel | null>('start');
   const [portrait, setPortrait] = useState(() => standalone && typeof window !== 'undefined' && window.matchMedia('(orientation: portrait)').matches);
@@ -185,6 +187,7 @@ export default function SeedSling({ icon, standalone = false }: {
     }
     rewardShown.current = false;
     setProgress({});
+    setLevelBadgeTaps(0);
     setEntered(true);
     choose(1);
     setSound(standalone ? soundEnabled : true, levels[0].chapter);
@@ -246,7 +249,10 @@ export default function SeedSling({ icon, standalone = false }: {
     <section aria-label={t('弹弓战场', 'Slingshot Arena')} inert={portrait}>
       <div className={styles.mission}>
         <div className={styles.missionTitle}>
-          <span className={styles.levelNumber} aria-label={levelLabel(id)}>{String(id).padStart(2, '0')}</span>
+          <button type="button" className={styles.levelNumber} aria-label={levelLabel(id)}
+            onClick={() => setLevelBadgeTaps(count => Math.min(count + 1, UNLOCK_MENU_TAPS))}>
+            {String(id).padStart(2, '0')}
+          </button>
           {!standalone && <div><p>{chapterName(level.chapter)}</p><h2>{missionName(level)}</h2></div>}
           {standalone && <h2>{missionName(level)}</h2>}
         </div>
@@ -395,10 +401,10 @@ export default function SeedSling({ icon, standalone = false }: {
           <button type="button" className={styles.settingsRow} role="switch" aria-checked={soundEnabled} onClick={toggleSound}>
             <Icon name={soundEnabled ? 'sound' : 'mute'} /> {t("游戏声音", "Game Sound")} <span className={styles.soundSwitch} aria-hidden="true" />
           </button>
-          <button type="button" className={styles.settingsRow} role="switch" aria-checked={allUnlocked}
+          {levelBadgeTaps === UNLOCK_MENU_TAPS && <button type="button" className={styles.settingsRow} role="switch" aria-checked={allUnlocked}
             onClick={toggleAllUnlocked}>
             <Icon name="lock" /> {t('解锁全部关卡', 'Unlock All Levels')} <span className={styles.soundSwitch} aria-hidden="true" />
-          </button>
+          </button>}
           <div className={styles.languageSetting}>
             <span id="language-label">{t('语言', 'Language')}</span>
             <div className={styles.languageOptions} role="group" aria-labelledby="language-label">
