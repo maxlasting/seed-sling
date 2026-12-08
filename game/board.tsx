@@ -12,7 +12,7 @@ const SWAP_DURATION = 240;
 
 export type BoardControls = { selectAmmo: (index: number) => void };
 
-export function Board({ ref, level, audio, onRound, boostSignal, paused, standalone, label }: {
+export function Board({ ref, level, audio, onRound, boostSignal, paused, standalone, goldTrail, label }: {
   ref: Ref<BoardControls>;
   level: Level;
   audio: GameAudio;
@@ -20,6 +20,7 @@ export function Board({ ref, level, audio, onRound, boostSignal, paused, standal
   boostSignal: number;
   paused: boolean;
   standalone: boolean;
+  goldTrail: boolean;
   label: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -30,6 +31,8 @@ export function Board({ ref, level, audio, onRound, boostSignal, paused, standal
   const pointer = useRef<number | null>(null);
   const grabOffset = useRef<Point>({ x: 0, y: 0 });
   const pause = useRef(paused);
+  const golden = useRef(goldTrail);
+  useEffect(() => { golden.current = goldTrail; }, [goldTrail]);
   const swap = useRef<{ outgoing: Ammo; startedAt: number } | null>(null);
 
   useImperativeHandle(ref, () => ({
@@ -155,7 +158,7 @@ export function Board({ ref, level, audio, onRound, boostSignal, paused, standal
       lastTime = now;
       if (standalone && !pause.current && !reducedMotion.matches) skyTime += delta;
       const skyFrame = Math.floor(skyTime / SKY_STEP);
-      const active = game.round.phase === 'flying' || game.particles.length > 0 || game.boostWave !== null || game.blastWaves.length > 0;
+      const active = game.round.phase === 'flying' || game.particles.length > 0 || game.boostWave !== null || game.blastWaves.length > 0 || game.impactRings.length > 0;
       while (elapsed >= STEP) {
         if (!pause.current && active) {
           previousShot = game.projectile ? { ...game.projectile.position } : null;
@@ -188,7 +191,7 @@ export function Board({ ref, level, audio, onRound, boostSignal, paused, standal
           x: previousShot.x + (shot.x - previousShot.x) * blend,
           y: previousShot.y + (shot.y - previousShot.y) * blend,
         } : shot;
-        drawWorld(ctx, game, pull.current, shotPosition, animating ? { outgoing: transition.outgoing, progress } : null, standalone, reducedMotion.matches);
+        drawWorld(ctx, game, pull.current, shotPosition, animating ? { outgoing: transition.outgoing, progress } : null, standalone, reducedMotion.matches, golden.current);
         ctx.restore();
         previousPull = pull.current;
         previousAmmo = game.round.selected;

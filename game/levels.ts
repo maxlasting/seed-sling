@@ -12,7 +12,7 @@ export type Ammo = 'seed' | 'wing' | 'stone' | 'burst';
 export type Material = 'wood' | 'glass' | 'rock' | 'pod' | 'bumper';
 export type Block = { x: number; y: number; w: number; h: number; material: Material };
 export type Target = { x: number; y: number; type: TargetType; radius: number };
-export type Level = { id: number; chapter: number; name: string; blocks: Block[]; targets: Target[]; ammo: Ammo[]; par: number; lesson?: string };
+export type Level = { id: number; chapter: number; name: string; blocks: Block[]; targets: Target[]; ammo: Ammo[]; par: number; armorScale: number; lesson?: string };
 
 export const chapters = [
   { name: '晨光草原', color: '#ffd16a', sky: '#77caf0', horizon: '#e3f8d8', hill: '#629b81', grass: '#8fba49' },
@@ -25,9 +25,9 @@ export const chapters = [
 
 const chapterAmmo: Ammo[][] = [
   ['seed', 'wing', 'stone', 'burst'],
-  ['wing', 'seed', 'wing', 'seed'],
-  ['stone', 'wing', 'seed', 'stone'],
-  ['stone', 'seed', 'wing', 'stone', 'wing'],
+  ['wing', 'seed', 'stone', 'wing'],
+  ['stone', 'wing', 'burst', 'stone'],
+  ['stone', 'burst', 'wing', 'stone', 'wing'],
   ['burst', 'wing', 'stone', 'stone', 'seed'],
   ['burst', 'stone', 'wing', 'stone', 'wing'],
 ];
@@ -89,9 +89,11 @@ function makeLevels(standalone: boolean): Level[] {
       for (const piece of [...blocks, ...targets]) piece.x += offset;
     }
 
-    const par = Math.max(1, Math.ceil(targets.length * .65));
+    const id = chapter * LEVELS_PER_CHAPTER + slot + 1;
     const ammo = mission.ammo ?? chapterAmmo[chapter];
-    return { id: chapter * LEVELS_PER_CHAPTER + slot + 1, chapter, name: mission.name, blocks, targets, ammo, par, lesson: mission.lesson };
+    const par = Math.max(1, Math.min(Math.ceil(targets.length * .65), ammo.length - (chapter >= 2 ? 2 : 1)));
+    const armorScale = 1 + chapter * .05 + slot * .004;
+    return { id, chapter, name: mission.name, blocks, targets, ammo, par, armorScale, lesson: mission.lesson };
   }));
 }
 

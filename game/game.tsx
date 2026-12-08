@@ -10,12 +10,12 @@ import { chapters, levels as webLevels, phoneLevels, LEVELS_PER_CHAPTER, type Am
 import { englishChapters, englishFocus, englishLessons, type Language } from './language';
 import type { Round } from './physics';
 import {
-  firstUnfinishedLevel, isChapterUnlocked, isLevelUnlocked, loadAllUnlocked, loadProgress, saveAllUnlocked, saveProgress, type Progress,
+  clearProgress, firstUnfinishedLevel, isCampaignComplete, isCampaignPerfect, isChapterUnlocked, isLevelUnlocked, loadAllUnlocked, loadProgress, saveAllUnlocked, saveProgress, type Progress,
 } from './progress';
 
 
 const soundPreference = 'seed-sling:sound';
-type Panel = 'start' | 'map' | 'help' | 'settings';
+type Panel = 'start' | 'overwrite' | 'map' | 'help' | 'settings' | 'reward';
 
 export default function SeedSling({ icon, standalone = false }: {
   icon: string;
@@ -46,7 +46,9 @@ export default function SeedSling({ icon, standalone = false }: {
   const [reset, setReset] = useState(0);
   const [round, setRound] = useState<Round | null>(null);
   const [progress, setProgress] = useState<Progress>({});
+  const [overwriteFailed, setOverwriteFailed] = useState(false);
   const [allUnlocked, setAllUnlocked] = useState(false);
+  const [entered, setEntered] = useState(false);
   const [panel, setPanel] = useState<Panel | null>('start');
   const [portrait, setPortrait] = useState(() => standalone && typeof window !== 'undefined' && window.matchMedia('(orientation: portrait)').matches);
   const [chapterTab, setChapterTab] = useState(0);
@@ -65,8 +67,12 @@ export default function SeedSling({ icon, standalone = false }: {
   const board = useRef<BoardControls>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const pressedBackdrop = useRef(false);
-  const unlockTaps = useRef({ count: 0, startedAt: -Infinity });
+  const rewardShown = useRef(false);
   const level = levels[id - 1];
+  const campaignComplete = isCampaignComplete(progress);
+  const rewardEarned = isCampaignPerfect(progress);
+  const maxStars = levels.length * 3;
+  const canContinue = entered || Object.keys(progress).length > 0;
   const theme = chapters[level.chapter];
   const totalStars = Object.values(progress).reduce((sum, result) => sum + result.stars, 0);
   const phase = round?.phase ?? 'ready';
@@ -89,6 +95,7 @@ export default function SeedSling({ icon, standalone = false }: {
 
   useEffect(() => {
     const saved = loadProgress();
+    rewardShown.current = isCampaignPerfect(saved);
     setProgress(saved);
     setId(firstUnfinishedLevel(saved));
     setAllUnlocked(loadAllUnlocked());
@@ -120,6 +127,13 @@ export default function SeedSling({ icon, standalone = false }: {
   }, [id]);
 
   useEffect(() => {
+    if (phase !== 'won' || !rewardEarned || rewardShown.current) return;
+    rewardShown.current = true;
+    setPanel('reward');
+    audio.play('celebrate');
+  }, [audio, rewardEarned, phase]);
+
+  useEffect(() => {
     if (!panel || portrait) return;
     const element = dialog.current!;
     pressedBackdrop.current = false;
@@ -128,6 +142,7 @@ export default function SeedSling({ icon, standalone = false }: {
       if (element.open) element.close();
     };
   }, [panel, portrait]);
+
 
   function choose(next: number, keepPanel = false) {
     if (!isLevelUnlocked(next, progress, allUnlocked)) return;
@@ -139,8 +154,8 @@ export default function SeedSling({ icon, standalone = false }: {
     audio.resume();
   }
 
-  function setSound(enabled: boolean) {
-    audio.setChapter(level.chapter);
+  function setSound(enabled: boolean, chapter = level.chapter) {
+    audio.setChapter(chapter);
     audio.setEnabled(enabled);
     setSoundEnabled(enabled);
   }
@@ -158,12 +173,32 @@ export default function SeedSling({ icon, standalone = false }: {
   }
 
   function enter() {
+    setEntered(true);
     setSound(standalone ? soundEnabled : true);
     setPanel(null);
   }
 
+  function startNewGame() {
+    if (!clearProgress()) {
+      setOverwriteFailed(true);
+      return;
+    }
+    rewardShown.current = false;
+    setProgress({});
+    setEntered(true);
+    choose(1);
+    setSound(standalone ? soundEnabled : true, levels[0].chapter);
+  }
+
+  function showReward() {
+    if (soundEnabled) {
+      if (!audio.enabled) setSound(true);
+      void audio.resume()?.then(() => audio.play('celebrate'));
+    }
+    setPanel('reward');
+  }
+
   function showMap() {
-    unlockTaps.current = { count: 0, startedAt: -Infinity };
     setChapterTab(level.chapter);
     setPanel('map');
   }
@@ -172,23 +207,9 @@ export default function SeedSling({ icon, standalone = false }: {
     const enabled = !allUnlocked;
     saveAllUnlocked(enabled);
     setAllUnlocked(enabled);
-    unlockTaps.current = { count: 0, startedAt: -Infinity };
     if (!enabled && !isLevelUnlocked(id, progress)) {
       choose(firstUnfinishedLevel(progress), true);
     }
-  }
-
-  function tapLevelNumber() {
-    const now = performance.now();
-    const taps = unlockTaps.current;
-    if (now - taps.startedAt > 3000) {
-      taps.startedAt = now;
-      taps.count = 0;
-    }
-    taps.count++;
-    if (taps.count !== 5) return;
-    toggleAllUnlocked();
-    if (!allUnlocked) showMap();
   }
 
   const chapterName = (index: number) => t(chapters[index].name, englishChapters[index]);
@@ -217,22 +238,15 @@ export default function SeedSling({ icon, standalone = false }: {
         </button>
         <button type="button" className={styles.iconButton} aria-label={t('设置', 'Settings')} aria-haspopup="dialog"
           onClick={() => setPanel('settings')}><Icon name="settings" /></button>
+        <button type="button" className={styles.iconButton} aria-label={t('返回首屏', 'Back to Title')}
+          onClick={() => setPanel('start')}><Icon name="exit" /></button>
       </div>
     </header>
 
     <section aria-label={t('弹弓战场', 'Slingshot Arena')} inert={portrait}>
       <div className={styles.mission}>
         <div className={styles.missionTitle}>
-          <button type="button" className={styles.levelNumber} aria-label={levelLabel(id)}
-            onPointerUp={event => {
-              if (event.isPrimary && event.button === 0 &&
-                  event.currentTarget.contains(document.elementFromPoint(event.clientX, event.clientY))) tapLevelNumber();
-            }}
-            onClick={event => {
-              if (event.detail === 0) tapLevelNumber();
-            }}>
-            {String(id).padStart(2, '0')}
-          </button>
+          <span className={styles.levelNumber} aria-label={levelLabel(id)}>{String(id).padStart(2, '0')}</span>
           {!standalone && <div><p>{chapterName(level.chapter)}</p><h2>{missionName(level)}</h2></div>}
           {standalone && <h2>{missionName(level)}</h2>}
         </div>
@@ -246,25 +260,25 @@ export default function SeedSling({ icon, standalone = false }: {
       <div className={styles.stage}>
         <Board ref={board} key={`${id}:${reset}`} level={level} audio={audio} onRound={onRound} boostSignal={boost}
           label={t('游戏场地。疾风种飞行时可点按场地冲刺。方向键瞄准，空格发射或冲刺，Esc 取消瞄准。', 'Arena. Tap to boost a Gust Seed in flight. Use arrow keys to aim, Space to fire or boost, and Esc to cancel.')}
-          paused={panel !== null || portrait} standalone={standalone} />
+          paused={panel !== null || portrait} standalone={standalone} goldTrail={rewardEarned} />
         {round?.boost && (standalone ? <div className={styles.flightHint} role="status">
           <Icon name="bolt" /> {t('轻点战场，冲刺！', 'Tap the arena to boost!')}
         </div> : <span className={styles.touchBoostHint}>{t('轻点战场冲刺', 'Tap the arena to boost')}</span>)}
         {phase === 'ready' && spent.length === 0 && level.lesson && <div className={styles.aimLabel}>{t(level.lesson, englishLessons[level.lesson] ?? "Aim and fire.")}</div>}
         {round && phase === 'flying' && round.combo > 1 && !round.boost &&
-          <div key={round.combo} className={styles.comboCallout}>{t("连锁反应", "Chain reaction")} <strong>×{round.combo}</strong></div>}
+          <div key={round.combo} className={styles.comboCallout}>{round.combo >= 4 ? t("连锁爆发", "Chain rampage") : t("连锁反应", "Chain reaction")} <strong>×{round.combo}</strong></div>}
         {round && (phase === 'won' || phase === 'lost') && <div className={styles.resultLayer}>
           <div className={styles.result} role="status">
             {phase === 'won' && <div className={styles.resultStars} aria-label={`${round.stars} ${t("星", "stars")}`}>{'★'.repeat(round.stars)}<span>{'★'.repeat(3 - round.stars)}</span></div>}
-            <h3>{phase === 'won' ? Object.keys(progress).length === levels.length ? t('全部关卡完成！', 'All levels complete!') : t('任务完成！', 'Level complete!') : t('种子用完了', 'Out of seeds')}</h3>
+            <h3>{phase === 'won' ? campaignComplete ? t('全部关卡完成！', 'All levels complete!') : t('任务完成！', 'Level complete!') : t('种子用完了', 'Out of seeds')}</h3>
             <p>{phase === 'won' ? `${round.score.toLocaleString(chinese ? 'zh-CN' : 'en-US')} ${t('分', 'points')}` : t(`还有 ${round.remaining} 个巡逻机`, `${round.remaining} drones left`)}</p>
             {phase === 'won' && nextChapter && !allUnlocked && <p className={styles.resultNote}>{t('地图解锁', 'Map unlocked')} · {chapterName(level.chapter + 1)}</p>}
             {phase === 'won' && round.spent.length === 1 && level.targets.length > 1 && <p className={styles.resultNote}>{t('一发清场！', 'One-shot clear!')}</p>}
             {phase === 'won' && round.bestCombo > 1 && <p className={styles.resultNote}>{t('最高连锁', 'Best chain')} ×{round.bestCombo}</p>}
             <div className={styles.resultActions}>
               <button className={styles.secondary} onClick={() => choose(id)}><Icon name="retry" /> {t('再玩一次', 'Play Again')}</button>
-              {phase === 'won' && <button className={styles.primary} onClick={() => id < levels.length ? choose(id + 1) : showMap()}>
-                {nextChapter ? t(`进入${chapterName(level.chapter + 1)}`, `Enter ${chapterName(level.chapter + 1)}`) : id === levels.length ? t('关卡地图', 'Map') : t('下一关', 'Next Level')}
+              {phase === 'won' && <button className={styles.primary} onClick={() => rewardEarned ? showReward() : id < levels.length ? choose(id + 1) : showMap()}>
+                {rewardEarned ? t('查看奖励', 'View Reward') : nextChapter ? t(`进入${chapterName(level.chapter + 1)}`, `Enter ${chapterName(level.chapter + 1)}`) : id === levels.length ? t('关卡地图', 'Map') : t('下一关', 'Next Level')}
               </button>}
             </div>
           </div>
@@ -310,28 +324,66 @@ export default function SeedSling({ icon, standalone = false }: {
       <p>{t('横转设备，或拉宽窗口后继续。', 'Rotate your device or widen the window to continue.')}</p>
     </div>}
 
-    {panel && !portrait && <dialog ref={dialog} className={`${styles.dialog} ${panel === 'start' ? styles.entryDialog : panel === 'settings' ? styles.settingsDialog : ''}`}
+    {panel && !portrait && <dialog ref={dialog} className={`${styles.dialog} ${(panel === 'start' || panel === 'overwrite' || panel === 'reward') ? styles.entryDialog : panel === 'settings' ? styles.settingsDialog : ''}`}
       aria-labelledby="seed-sling-dialog-title"
       onCancel={event => {
         event.preventDefault();
-        if (panel !== 'start') setPanel(null);
+        if (panel !== 'start') setPanel(panel === 'overwrite' || panel === 'reward' ? 'start' : null);
       }}
       onPointerDown={event => {
         pressedBackdrop.current = event.target === event.currentTarget;
       }}
       onClick={event => {
-        if (panel !== 'start' && pressedBackdrop.current && event.target === event.currentTarget) setPanel(null);
+        if (panel !== 'start' && pressedBackdrop.current && event.target === event.currentTarget) {
+          setPanel(panel === 'overwrite' || panel === 'reward' ? 'start' : null);
+        }
         pressedBackdrop.current = false;
       }}>
       {panel === 'start' ? <div className={styles.entry}>
         <div className={styles.titleLockup}>
-          <img src={icon} width="50" height="50" alt="" />
-          <h2 id="seed-sling-dialog-title">{t('种子突击队', 'Seed Sling')}</h2>
+          <img src={icon} width="44" height="44" alt="" />
+          <h2 id="seed-sling-dialog-title" className={styles.entryTitle}>{t('种子突击队', 'Seed Sling')}</h2>
         </div>
-        <p>{chapterName(level.chapter)} <span aria-hidden="true">/</span> {levelLabel(id)}</p>
-        <button type="button" className={styles.primary} onClick={enter}>
-          {id > 1 ? t('继续游戏', 'Continue') : t('开始游戏', 'Start Game')} <span className={styles.entryArrow} aria-hidden="true">→</span>
-        </button>
+        <div className={styles.entryMenu}>
+          {canContinue && <p className={styles.entryProgress}>{chapterName(level.chapter)} <span aria-hidden="true">·</span> {levelLabel(id)}</p>}
+          <button type="button" className={styles.entryPrimary} autoFocus onClick={enter}>
+            {canContinue ? t('继续游戏', 'Continue') : t('开始新游戏', 'New Game')}
+            {canContinue ? <span className={styles.entryArrow} aria-hidden="true">→</span> : <Icon name="retry" />}
+          </button>
+          {canContinue && <button type="button" className={styles.entrySecondary} onClick={() => {
+            setOverwriteFailed(false);
+            setPanel('overwrite');
+          }}>{t('开始新游戏', 'New Game')} <Icon name="retry" /></button>}
+          {rewardEarned && <button type="button" className={styles.entrySecondary} onClick={() => showReward()}>
+            {t('极光勋章', 'Aurora Medal')} <Icon name="medal" />
+          </button>}
+        </div>
+      </div> : panel === 'reward' ? <div className={styles.reward} style={{ '--reward-sky': `url(${landscapes[landscapes.length - 1]})` } as CSSProperties}>
+        <div className={styles.rewardArt} aria-hidden="true">
+          <div className={styles.rewardSweep} />
+          <div className={styles.rewardOrbit} />
+          <div className={styles.rewardBurst} />
+          <div className={styles.rewardSparks}><span>✦</span><span>✧</span><span>✦</span><span>✧</span><span>✦</span><span>✧</span></div>
+          <div className={styles.rewardMedal}><img src={icon} alt="" /></div>
+        </div>
+        <div className={styles.rewardContent}>
+          <p className={styles.rewardStars}><span aria-hidden="true">★</span> {maxStars} <small>/ {maxStars}</small></p>
+          <h2 id="seed-sling-dialog-title">{t('极光勋章', 'Aurora Medal')}</h2>
+          <p className={styles.rewardMessage}>{t(`恭喜你，集齐全部 ${maxStars} 颗星！`, `Congratulations! You earned all ${maxStars} stars!`)}</p>
+          <button type="button" autoFocus onClick={() => setPanel('start')}>
+            {t('返回首屏', 'Back to Title')} <Icon name="exit" />
+          </button>
+        </div>
+      </div> : panel === 'overwrite' ? <div className={styles.entry}>
+        <div className={styles.overwriteCard}>
+          <h2 id="seed-sling-dialog-title">{t('覆盖当前存档？', 'Replace your saved game?')}</h2>
+          <p>{t('确认后将从第 1 关重新开始。', 'Start over from level 1.')}</p>
+          {overwriteFailed && <p role="alert">{t('未能清除存档，请重试。', 'Could not clear your save. Please try again.')}</p>}
+          <div className={styles.overwriteActions}>
+            <button type="button" className={styles.entrySecondary} autoFocus onClick={() => setPanel('start')}>{t('取消', 'Cancel')}</button>
+            <button type="button" className={styles.overwriteButton} onClick={startNewGame}>{t('确定', 'Confirm')}</button>
+          </div>
+        </div>
       </div> : <div className={styles.dialogContent}>
         <div className={styles.dialogHeader}>
           <h2 id="seed-sling-dialog-title">{panelTitles[panel]}</h2>

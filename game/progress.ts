@@ -36,6 +36,15 @@ export function loadProgress(): Progress {
   }
 }
 
+export function clearProgress() {
+  try {
+    localStorage.removeItem(KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function saveProgress(id: number, result: Result) {
   const progress = loadProgress();
   const old = progress[id];
@@ -55,6 +64,14 @@ export function isLevelUnlocked(id: number, progress: Progress, allUnlocked = fa
 
 export function isChapterUnlocked(chapter: number, progress: Progress, allUnlocked = false) {
   return isLevelUnlocked(chapter * LEVELS_PER_CHAPTER + 1, progress, allUnlocked);
+}
+
+export function isCampaignComplete(progress: Progress) {
+  return levels.every(({ id }) => Boolean(progress[id]));
+}
+
+export function isCampaignPerfect(progress: Progress) {
+  return levels.every(({ id }) => progress[id]?.stars === 3);
 }
 
 export function firstUnfinishedLevel(progress: Progress) {

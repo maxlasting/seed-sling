@@ -1,6 +1,6 @@
 import { makeMusic } from './music';
 
-export type GameCue = 'launch' | 'break' | 'glass' | 'impact' | 'hit' | 'down' | 'boost' | 'bounce' | 'blast' | 'combo' | 'win';
+export type GameCue = 'launch' | 'break' | 'glass' | 'impact' | 'hit' | 'critical' | 'down' | 'boost' | 'bounce' | 'blast' | 'combo' | 'rampage' | 'win' | 'celebrate';
 
 const MUSIC_VOLUME = .24;
 
@@ -10,14 +10,17 @@ const notes: Record<Exclude<GameCue, 'blast'>, number[][]> = {
   glass: [[1510, 960, .085, 0], [2210, 1440, .11, .024], [3030, 1700, .056, .041]],
   impact: [[280, 110, .065, 0]],
   hit: [[220, 68, .135, 0], [910, 460, .07, .018]],
+  critical: [[165, 42, .20, 0], [1080, 515, .12, .008], [310, 120, .095, .025]],
   down: [[590, 300, .12, 0], [365, 110, .17, .06]],
   boost: [[225, 720, .21, 0]],
   bounce: [[270, 650, .13, 0], [620, 480, .11, .06]],
   combo: [[659, 659, .085, 0], [784, 1046, .16, .065]],
+  rampage: [[392, 262, .15, 0], [784, 1046, .15, .035], [1318, 1568, .20, .095]],
+  celebrate: [[392, 392, .24, 0], [523, 523, .22, .14], [659, 659, .24, .28], [784, 784, .6, .42], [1046, 1046, .66, .51], [1318, 1318, .56, .61]],
   win: [[392, 392, .17, 0], [494, 494, .18, .1], [587, 587, .25, .2]],
 };
 
-const cueVolume: Partial<Record<GameCue, number>> = { impact: .07, glass: .07, hit: .19 };
+const cueVolume: Partial<Record<GameCue, number>> = { impact: .07, glass: .07, hit: .19, critical: .20, rampage: .13 };
 
 export class GameAudio {
   enabled = false;
@@ -58,9 +61,10 @@ export class GameAudio {
       this.output = this.context.createGain();
       this.output.connect(this.context.destination);
     }
-    void this.context.resume().catch(() => {});
+    const resumed = this.context.resume().catch(() => {});
     this.output?.gain.setTargetAtTime(1, this.context.currentTime, .015);
     if (!this.music) this.startMusic();
+    return resumed;
   }
 
   setEnabled(enabled: boolean) {
@@ -128,21 +132,21 @@ export class GameAudio {
     const previous = this.lastCue.get(cue) ?? -Infinity;
     if (context.currentTime - previous < (cue === 'combo' || cue === 'blast' ? .10 : .055)) return;
     this.lastCue.set(cue, context.currentTime);
-    if (cue === 'blast') {
-      this.playBlast(context, this.output);
-      return;
-    }
-    if (cue === 'hit' && this.music) {
+    if ((cue === 'hit' || cue === 'critical' || cue === 'blast') && this.music) {
       const { gain } = this.music;
       gain.cancelScheduledValues(context.currentTime);
       gain.setTargetAtTime(.09, context.currentTime, .012);
       gain.setTargetAtTime(MUSIC_VOLUME, context.currentTime + .15, .08);
     }
+    if (cue === 'blast') {
+      this.playBlast(context, this.output);
+      return;
+    }
     for (const [start, end, duration, delay] of notes[cue]) {
       const time = context.currentTime + delay;
       const oscillator = context.createOscillator();
       const gain = context.createGain();
-      oscillator.type = cue === 'break' || cue === 'hit' ? 'triangle' : 'sine';
+      oscillator.type = cue === 'break' || cue === 'hit' || cue === 'critical' ? 'triangle' : 'sine';
       oscillator.frequency.setValueAtTime(start, time);
       oscillator.frequency.exponentialRampToValueAtTime(end, time + duration);
       gain.gain.setValueAtTime(.001, time);

@@ -242,17 +242,21 @@ function effectRing(ctx: Ink, x: number, y: number, radius: number, opacity: num
 }
 
 export function drawWorld(ctx: Ink, world: GameWorld, pull: Point | null, shotPosition: Point | null,
-    swap: { outgoing: Ammo; progress: number } | null, standalone: boolean, reducedMotion: boolean) {
+    swap: { outgoing: Ammo; progress: number } | null, standalone: boolean, reducedMotion: boolean, goldTrail: boolean) {
   const { round } = world;
 
   const wingTrail = standalone && world.activeAmmo === 'wing';
-  const trailColor = wingTrail ? '#96fff2dd' : '#fffbdf75';
-  const trailRadius = wingTrail ? 3.5 : 3;
+  const trailColor = goldTrail ? '#ffd474' : wingTrail ? '#96fff2dd' : '#fffbdf75';
+  const trailRadius = goldTrail ? 5 : wingTrail ? 3.5 : 3;
   for (let i = 0; i < world.trail.length; i++) {
     const { x, y } = world.trail[i];
     const age = (i + 1) / world.trail.length;
     ctx.globalAlpha = age * .8;
     ellipse(ctx, x, y, trailRadius * age, trailRadius * age, trailColor);
+    if (goldTrail && i % 3 === 0 && age > .35) {
+      line(ctx, [{ x: x - 6 * age, y }, { x: x + 6 * age, y }], '#fff3c2', 1.5);
+      line(ctx, [{ x, y: y - 6 * age }, { x, y: y + 6 * age }], '#fff3c2', 1.5);
+    }
   }
   ctx.globalAlpha = 1;
   if (pull) {
@@ -391,13 +395,18 @@ export function drawWorld(ctx: Ink, world: GameWorld, pull: Point | null, shotPo
     if (!reducedMotion) {
       const glowRadius = Math.max(12, radius * (.32 + (1 - remaining) * .62));
       const flash = ctx.createRadialGradient(x, y, 0, x, y, glowRadius);
-      const light = Math.round(64 * remaining ** 2).toString(16).padStart(2, '0');
+      const light = Math.round(112 * remaining ** 2).toString(16).padStart(2, '0');
       flash.addColorStop(0, '#fff4c4' + light);
       flash.addColorStop(.36, '#ff962e' + light);
       flash.addColorStop(1, '#ff872800');
       ellipse(ctx, x, y, glowRadius, glowRadius, flash);
       effectRing(ctx, x, y, Math.max(8, spread * .65), remaining * .6, 2, '#fff2b4');
     }
+  }
+  for (const { x, y, color, life, radius } of world.impactRings) {
+    const remaining = life / 15;
+    const spread = reducedMotion ? radius * .65 : radius * (1 - remaining ** 2);
+    effectRing(ctx, x, y, Math.max(14, spread), remaining, 3, color);
   }
   for (const p of world.particles) {
     ctx.globalAlpha = p.life / p.max;
