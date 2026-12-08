@@ -355,7 +355,7 @@ export default function SeedSling({ icon, standalone = false }: {
           {canContinue && <p className={styles.entryProgress}>{chapterName(level.chapter)} <span aria-hidden="true">·</span> {levelLabel(id)}</p>}
           <button type="button" className={styles.entryPrimary} autoFocus onClick={canContinue ? enter : startNewGame}>
             {canContinue ? t('继续游戏', 'Continue') : t('开始新游戏', 'New Game')}
-            {canContinue ? <span className={styles.entryArrow} aria-hidden="true">→</span> : <Icon name="retry" />}
+            {canContinue ? <span className={styles.entryArrow} aria-hidden="true">→</span> : <Icon name="sprout" />}
           </button>
           {canContinue && <button type="button" className={styles.entrySecondary} onClick={() => {
             setOverwriteFailed(false);

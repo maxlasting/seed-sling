@@ -2,6 +2,7 @@ const paths = {
   maximize: 'M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6',
   minimize: 'M3 9h6V3m12 6h-6V3M9 21v-6H3m12 6v-6h6',
   map: 'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15',
+  sprout: 'M12 21v-8m0 0C7 13 4 10 4 5c5 0 8 3 8 8Zm0 4c0-5 3-8 8-8 0 5-3 8-8 8Z',
   retry: 'M4 11a8 8 0 1 1 2 6M4 5v6h6',
   sound: 'M3 9h4l5-4v14l-5-4H3V9Zm13 0a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12',
   mute: 'M3 9h4l5-4v14l-5-4H3V9Zm13 1 5 5m0-5-5 5',
